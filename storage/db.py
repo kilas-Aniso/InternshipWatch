@@ -4,9 +4,10 @@
 freshly scraped batch are new. A job counts as already seen if either:
 
 * its key ``(source, company, job_id)`` matches a stored job, or
-* its **fingerprint** matches: ``company + title``, lowercased, with every
-  non-alphanumeric character removed (see ``make_fingerprint``). This catches
-  the same posting arriving from two different sources.
+* its **fingerprint** matches: ``company + title + location``, lowercased,
+  with every non-alphanumeric character removed (see ``make_fingerprint``).
+  This catches the same posting arriving from two different sources, while
+  the same title posted for different locations stays distinct.
 
 Both rules are enforced by UNIQUE constraints in the schema. Databases created
 before the fingerprint existed are migrated in place on open; their existing
@@ -57,20 +58,27 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def make_fingerprint(company: str, title: str) -> str | None:
+def make_fingerprint(company: str, title: str, location: str | None = "") -> str | None:
     """Return the cross-source fingerprint for a posting.
 
-    ``company + title``, lowercased, keeping only alphanumeric characters::
+    ``company + title + location``, lowercased, keeping only alphanumeric
+    characters::
 
-        make_fingerprint("Stripe", "Software Engineer Intern 2027")
-        == "stripesoftwareengineerintern2027"
+        make_fingerprint("Stripe", "Software Engineer Intern 2027", "Toronto, ON")
+        == "stripesoftwareengineerintern2027torontoon"
 
-    Returns None if nothing alphanumeric remains (or an input is not a string),
-    so such rows never collide with each other.
+    Including the location keeps one role posted in several cities as
+    separate jobs. A missing location (None or "") contributes nothing.
+
+    Returns None if company or title is not a string, or if nothing
+    alphanumeric remains, so such rows never collide with each other.
     """
     if not isinstance(company, str) or not isinstance(title, str):
         return None
-    fingerprint = "".join(ch for ch in f"{company}{title}".lower() if ch.isalnum())
+    location = location if isinstance(location, str) else ""
+    fingerprint = "".join(
+        ch for ch in f"{company}{title}{location}".lower() if ch.isalnum()
+    )
     return fingerprint or None
 
 
@@ -131,7 +139,7 @@ class JobDatabase:
         row = self._db.execute(
             "SELECT 1 FROM jobs WHERE (source = ? AND company = ? AND job_id = ?) "
             "OR fingerprint = ? LIMIT 1",
-            (*_dedup_key(job), make_fingerprint(job.company, job.title)),
+            (*_dedup_key(job), make_fingerprint(job.company, job.title, job.location)),
         ).fetchone()
         return row is not None
 
@@ -147,7 +155,7 @@ class JobDatabase:
                 job.location or "",
                 job.url,
                 first_seen,
-                make_fingerprint(job.company, job.title),
+                make_fingerprint(job.company, job.title, job.location),
             ),
         )
         return cur.rowcount == 1

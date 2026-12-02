@@ -140,11 +140,11 @@ class JobDatabase:
     def close(self) -> None: ...
     # also usable as a context manager
 
-def make_fingerprint(company: str, title: str) -> str | None: ...
+def make_fingerprint(company: str, title: str, location: str | None = "") -> str | None: ...
 ```
 
 A job is a duplicate if its key `(source, company, job_id)` **or** its
-fingerprint (lowercase `company + title`, alphanumerics only) is already
+fingerprint (lowercase `company + title + location`, alphanumerics only) is already
 stored. Both are UNIQUE in the schema. Older databases gain the nullable
 `fingerprint` column automatically on open.
 

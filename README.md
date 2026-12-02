@@ -36,9 +36,10 @@ parallel** (up to 8 at a time), then does the following for each one:
    but not "Internal Audit Manager".
 3. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
    database. A job is not new if either its key `(source, company, job_id)`
-   or its **fingerprint** is already stored. The fingerprint is the company
-   plus the title, lowercased with punctuation removed, so the same posting
-   seen through two sources alerts only once.
+   or its **fingerprint** is already stored. The fingerprint is the company,
+   title and location, lowercased with punctuation removed, so the same
+   posting seen through two sources alerts only once, while one role posted
+   in several cities still alerts for each city.
 4. **Sends one email alert** listing every new job, grouped by company, with
    title, location (when known) and link. It uses SMTP with STARTTLS (Gmail
    by default). Jobs are recorded only after the email is sent, so a failed

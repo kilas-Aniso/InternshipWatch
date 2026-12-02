@@ -1,7 +1,8 @@
 """Tests for cross-source deduplication by fingerprint (storage/db.py).
 
-Fingerprint = lowercase(company + title) with all non-alphanumeric characters
-removed. The same posting seen through two sources must alert only once.
+Fingerprint = lowercase(company + title + location) with all non-alphanumeric
+characters removed. The same posting seen through two sources must alert only
+once, while one role posted in several locations stays several jobs.
 """
 
 from __future__ import annotations
@@ -29,9 +30,10 @@ CREATE TABLE jobs (
 """
 
 
-def job(job_id="1", title="Software Engineer Intern 2027", company="Stripe", source="greenhouse"):
+def job(job_id="1", title="Software Engineer Intern 2027", company="Stripe",
+        source="greenhouse", location="Remote"):
     """Build a Job with the given identity fields."""
-    return Job(job_id, title, company, "Remote", f"https://x/{source}/{job_id}", source)
+    return Job(job_id, title, company, location, f"https://x/{source}/{job_id}", source)
 
 
 @pytest.fixture
@@ -44,16 +46,24 @@ def db():
 # --- make_fingerprint ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("company, title, expected", [
-    ("Stripe", "Software Engineer Intern 2027", "stripesoftwareengineerintern2027"),
-    ("Stripe", "Software Engineer, Intern (2027)", "stripesoftwareengineerintern2027"),
-    ("STRIPE", "software-engineer intern 2027!", "stripesoftwareengineerintern2027"),
-    ("Khan Academy", "ML Co-op", "khanacademymlcoop"),
-    ("Café Co", "Stagiaire Développeur", "cafécostagiairedéveloppeur"),
+@pytest.mark.parametrize("company, title, location, expected", [
+    ("Stripe", "Software Engineer Intern 2027", "Toronto, ON",
+     "stripesoftwareengineerintern2027torontoon"),
+    ("Stripe", "Software Engineer, Intern (2027)", "TORONTO ON",
+     "stripesoftwareengineerintern2027torontoon"),
+    ("STRIPE", "software-engineer intern 2027!", "", "stripesoftwareengineerintern2027"),
+    ("Stripe", "Software Engineer Intern 2027", None, "stripesoftwareengineerintern2027"),
+    ("Khan Academy", "ML Co-op", "Remote", "khanacademymlcoopremote"),
+    ("Café Co", "Stagiaire Développeur", "Montréal", "cafécostagiairedéveloppeurmontréal"),
 ])
-def test_make_fingerprint(company, title, expected):
-    """Lowercase, concatenate, keep only alphanumeric characters."""
-    assert make_fingerprint(company, title) == expected
+def test_make_fingerprint(company, title, location, expected):
+    """Lowercase company + title + location, keep only alphanumeric characters."""
+    assert make_fingerprint(company, title, location) == expected
+
+
+def test_make_fingerprint_location_defaults_to_empty():
+    """Location is optional and contributes nothing when omitted."""
+    assert make_fingerprint("Stripe", "SWE Intern") == make_fingerprint("Stripe", "SWE Intern", "")
 
 
 @pytest.mark.parametrize("company, title", [("", ""), ("—", "!!"), (None, "x"), ("x", None)])
@@ -69,7 +79,7 @@ def test_fingerprint_stored_on_insert(db):
     """filter_new_jobs computes and stores the fingerprint."""
     db.filter_new_jobs([job()])
     (fp,) = db._db.execute("SELECT fingerprint FROM jobs").fetchone()
-    assert fp == "stripesoftwareengineerintern2027"
+    assert fp == "stripesoftwareengineerintern2027remote"
 
 
 def test_fingerprint_has_unique_index(db):
@@ -90,6 +100,27 @@ def test_same_job_from_two_sources_alerts_once(db):
     assert db.count() == 1
 
 
+def test_same_title_in_different_locations_are_distinct(db):
+    """Stripe-style postings: one title, several cities -> each one is a new job."""
+    jobs = [job(job_id="8130883", title="Software Engineer, Intern", location="Toronto"),
+            job(job_id="8130867", title="Software Engineer, Intern", location="New York"),
+            job(job_id="8130807", title="Software Engineer, Intern", location="Seattle")]
+    assert db.filter_new_jobs(jobs) == jobs
+    assert db.count() == 3
+
+
+def test_same_title_same_location_new_id_is_duplicate(db):
+    """A re-listed posting (new id, same company/title/location) is not new."""
+    db.filter_new_jobs([job(job_id="1", location="Toronto")])
+    assert db.filter_new_jobs([job(job_id="2", location="Toronto")]) == []
+
+
+def test_cross_source_with_location_formatting_differences(db):
+    """Punctuation/case differences in location still match across sources."""
+    db.filter_new_jobs([job(source="greenhouse", location="Toronto, ON")])
+    assert db.job_exists(job(source="simplify", job_id="zz", location="toronto on"))
+
+
 def test_fingerprint_dedup_within_one_batch(db):
     """Two sources in the same batch: only the first is new."""
     a = job(source="greenhouse", job_id="1")
@@ -106,8 +137,8 @@ def test_different_titles_or_companies_are_distinct(db):
 
 def test_jobs_without_fingerprint_do_not_collide(db):
     """Rows whose fingerprint is None (nothing alphanumeric) are all stored."""
-    a = job(job_id="1", company="—", title="!!")
-    b = job(job_id="2", company="—", title="??")
+    a = job(job_id="1", company="—", title="!!", location="")
+    b = job(job_id="2", company="—", title="??", location="")
     assert db.filter_new_jobs([a, b]) == [a, b]
 
 

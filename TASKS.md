@@ -27,7 +27,8 @@
 [x] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Done
 [ ] Fix Shopify and Superhuman sources (both 404: not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
-[ ] Decide fingerprint policy for same-title postings (location variants, yearly reposts are suppressed) — Product Manager — Status
+[x] Add location to the dedup fingerprint (same title in several cities stays distinct) — Backend Engineer — Done
+[ ] Decide policy for yearly reposts (same company/title/location is still suppressed forever) — Product Manager — Status
 
 ## Phase 3 foundations
 
