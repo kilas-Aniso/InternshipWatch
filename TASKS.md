@@ -75,3 +75,6 @@
 [x] CI job: build the Docker image, check no secrets in it, run tests + Chromium + /health inside it — DevOps Engineer — Done
 [x] Fly.io deployment config (fly.toml with volume, health check, metrics; deploy/flyio-README.md) — DevOps Engineer — Done
 [ ] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Status
+[x] Final check: 397 tests pass locally; CI green (tests + Docker image); all deploy files present — QA Engineer — Done
+[ ] Create Formspree account and replace FORMSPREE_PLACEHOLDER with the form ID — User — Status
+[ ] Re-run "Deploy website" workflow after enabling Pages (first run failed: Pages not enabled yet) — User — Status

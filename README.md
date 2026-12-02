@@ -349,6 +349,27 @@ Then put your password in `/etc/internshipwatch/env` and run
 `sudo systemctl start internshipwatch`. See **[deploy/README.md](deploy/README.md)**
 for status, logs, stopping and uninstalling.
 
+## Running it in Docker or the cloud
+
+- **Docker** (any machine): `cp .env.example .env`, fill it in, then
+  `docker compose up -d`. See [deploy/docker-README.md](deploy/docker-README.md).
+- **Fly.io** (always on, about $2.60/month, covered by Fly's $5 monthly
+  free usage with a card on file): see [deploy/flyio-README.md](deploy/flyio-README.md).
+
+Both read the email password, sender and recipients from environment
+variables (`INTERNSHIPWATCH_EMAIL_PASSWORD`, `INTERNSHIPWATCH_EMAIL_SENDER`,
+`INTERNSHIPWATCH_EMAIL_RECIPIENTS`), never from the image. Add `--metrics` to
+serve `GET /health` on port 9091:
+
+```json
+{"status": "ok", "last_run": "2026-12-02T05:09:19+00:00", "jobs_found_last_run": 0, "checks_completed": 1}
+```
+
+## Website
+
+The landing page in `website/` deploys to GitHub Pages automatically on every
+push to `main` that changes it (`.github/workflows/deploy-website.yml`).
+
 ## Running tests
 
 With the virtual environment active, run this from the project root:
