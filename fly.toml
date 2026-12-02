@@ -33,7 +33,7 @@ primary_region = "yyz"           # Toronto, closest to Canada
 # No [[services]] / [http_service]: nothing is exposed to the internet.
 
 # Marks the machine critical while /health fails: 503 when no check has
-# finished for an hour (stuck worker). The worker's own watchdog then exits,
+# finished for three hours (stuck worker). The worker's own watchdog then exits,
 # and the restart policy below starts it again.
 [checks]
   [checks.health]

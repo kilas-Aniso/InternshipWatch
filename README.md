@@ -160,7 +160,7 @@ check logs how many jobs passed and how many were skipped. Run with
 
 ```yaml
 schedule:
-  interval_minutes: 20        # minutes between checks (minimum 1)
+  interval_minutes: 60        # minutes between checks (minimum 1)
   run_on_start: true          # also check immediately at startup
   check_timeout_minutes: 10   # time limit for one check
 ```
@@ -403,7 +403,7 @@ serve `GET /health` on port 9091:
 ```
 
 When the scheduler is running and no check has finished for three intervals
-(an hour at the default 20 minutes), `/health` answers **503** with
+(three hours at the default 60 minutes), `/health` answers **503** with
 `"status": "stale"`, and a watchdog makes the worker exit so Fly restarts it.
 
 ## Website

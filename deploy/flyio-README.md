@@ -9,7 +9,7 @@ What runs:
 - **One** small machine (shared-cpu-1x, 512 MB) running `python main.py --metrics`
 - **A 1 GB volume** mounted at `/app/data` for the SQLite database
 - **A health check** on `/health` (port 9091, private). It fails with 503
-  when no check has finished for an hour (the worker is stuck).
+  when no check has finished for three hours (the worker is stuck).
 - **A watchdog** inside the worker that exits in that same situation, and
   a restart policy (`[[restart]] policy = "always"`) that starts it again.
   Each check also has a 10-minute time limit
