@@ -1,4 +1,4 @@
-"""Core data types and the abstract base class shared by all JobWatch scrapers."""
+"""Core data types and the abstract base class shared by all InternshipWatch scrapers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import requests
 
-USER_AGENT = "JobWatch/0.1"
+USER_AGENT = "InternshipWatch/0.1"
 
 
 @dataclass(frozen=True)

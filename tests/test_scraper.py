@@ -64,7 +64,7 @@ def test_scraper_error_is_exception():
 
 
 def test_get_forwards_timeout_and_user_agent(monkeypatch):
-    """_get calls requests.get with the configured timeout and the JobWatch User-Agent."""
+    """_get calls requests.get with the configured timeout and the InternshipWatch User-Agent."""
     resp = mock.Mock()
     fake = mock.Mock(return_value=resp)
     monkeypatch.setattr(base.requests, "get", fake)

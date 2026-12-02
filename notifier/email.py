@@ -1,4 +1,4 @@
-"""Email notifications for JobWatch.
+"""Email notifications for InternshipWatch.
 
 Builds and sends a single alert email listing newly discovered internship
 postings, using SMTP with STARTTLS (Gmail by default).
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_SMTP_HOST = "smtp.gmail.com"
 DEFAULT_SMTP_PORT = 587
 SMTP_TIMEOUT = 30
-PASSWORD_ENV_VAR = "JOBWATCH_EMAIL_PASSWORD"
+PASSWORD_ENV_VAR = "INTERNSHIPWATCH_EMAIL_PASSWORD"
 
 
 class EmailNotifier:
@@ -68,7 +68,7 @@ class EmailNotifier:
     def from_config(cls, email_cfg: dict) -> "EmailNotifier":
         """Create a notifier from the ``email:`` section of ``config.yaml``.
 
-        The ``JOBWATCH_EMAIL_PASSWORD`` environment variable, when set and
+        The ``INTERNSHIPWATCH_EMAIL_PASSWORD`` environment variable, when set and
         non-empty, overrides ``password``. ``smtp_host`` and ``smtp_port``
         default to ``smtp.gmail.com`` and ``587``. ``recipients`` may be a
         list of addresses or a single address string.
@@ -141,7 +141,7 @@ class EmailNotifier:
         noun = "posting" if count == 1 else "postings"
 
         msg = EmailMessage()
-        msg["Subject"] = f"JobWatch: {count} new internship {noun}"
+        msg["Subject"] = f"InternshipWatch: {count} new internship {noun}"
         msg["From"] = self.sender
         msg["To"] = ", ".join(self.recipients)
 
@@ -184,13 +184,13 @@ class EmailNotifier:
             return False
         except (smtplib.SMTPException, OSError) as exc:
             logger.error(
-                "Failed to send JobWatch alert via %s:%s: %s: %s",
+                "Failed to send InternshipWatch alert via %s:%s: %s: %s",
                 self.smtp_host, self.smtp_port, type(exc).__name__, exc,
             )
             return False
 
         logger.info(
-            "Sent JobWatch alert for %d job(s) to %d recipient(s)",
+            "Sent InternshipWatch alert for %d job(s) to %d recipient(s)",
             len(jobs), len(self.recipients),
         )
         return True
@@ -206,7 +206,7 @@ def _group_by_company(jobs: Iterable[Job]) -> "OrderedDict[str, list[Job]]":
 
 def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") -> str:
     """Render the plain-text body."""
-    lines = [f"JobWatch found {count} new internship {noun}.", ""]
+    lines = [f"InternshipWatch found {count} new internship {noun}.", ""]
     for company, company_jobs in grouped.items():
         lines.append(f"{company} ({len(company_jobs)})")
         lines.append("-" * (len(company) + len(str(len(company_jobs))) + 3))
@@ -216,7 +216,7 @@ def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") 
                 lines.append(f"  Location: {job.location}")
             lines.append(f"  Link: {job.url}")
         lines.append("")
-    lines.append("-- JobWatch")
+    lines.append("-- InternshipWatch")
     return "\n".join(lines) + "\n"
 
 
@@ -226,7 +226,7 @@ def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") 
     parts = [
         "<!DOCTYPE html>",
         "<html><body style=\"font-family: Arial, sans-serif;\">",
-        f"<p>JobWatch found <strong>{count}</strong> new internship {noun}.</p>",
+        f"<p>InternshipWatch found <strong>{count}</strong> new internship {noun}.</p>",
     ]
     for company, company_jobs in grouped.items():
         parts.append(f"<h3>{esc(company)} ({len(company_jobs)})</h3>")
@@ -237,6 +237,6 @@ def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") 
                 item += f" &mdash; {esc(job.location)}"
             parts.append(f"<li>{item}</li>")
         parts.append("</ul>")
-    parts.append("<p style=\"color: #888;\">-- JobWatch</p>")
+    parts.append("<p style=\"color: #888;\">-- InternshipWatch</p>")
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"

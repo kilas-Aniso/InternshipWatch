@@ -164,7 +164,7 @@ def test_from_config_does_not_mutate_input():
 
 
 def test_env_password_overrides_config(monkeypatch):
-    """A non-empty JOBWATCH_EMAIL_PASSWORD wins over email.password."""
+    """A non-empty INTERNSHIPWATCH_EMAIL_PASSWORD wins over email.password."""
     monkeypatch.setenv(PASSWORD_ENV_VAR, "envpass")
     assert EmailNotifier.from_config(_cfg())._password == "envpass"
 
@@ -201,7 +201,7 @@ def test_from_config_drops_none_recipients():
 def test_subject_singular(notifier, make_job):
     """One job uses the singular noun."""
     msg = notifier.build_message([make_job()])
-    assert msg["Subject"] == "JobWatch: 1 new internship posting"
+    assert msg["Subject"] == "InternshipWatch: 1 new internship posting"
     assert "found 1 new internship posting." in _text(msg)
 
 
@@ -209,7 +209,7 @@ def test_subject_singular(notifier, make_job):
 def test_subject_plural(notifier, make_job, n):
     """Zero or several jobs use the plural noun."""
     msg = notifier.build_message([make_job(job_id=str(i)) for i in range(n)])
-    assert msg["Subject"] == f"JobWatch: {n} new internship postings"
+    assert msg["Subject"] == f"InternshipWatch: {n} new internship postings"
 
 
 def test_headers_and_structure(notifier, make_job):
@@ -239,7 +239,7 @@ def test_text_body_groups_by_company(notifier, make_job):
     assert "* Intern A\n  Location: Toronto\n  Link: https://b/1" in text
     # No location line for a job with empty location.
     assert "* Intern B\n  Link: https://a/2" in text
-    assert text.rstrip().endswith("-- JobWatch")
+    assert text.rstrip().endswith("-- InternshipWatch")
 
 
 def test_html_escapes_all_fields(notifier, make_job):
@@ -302,10 +302,10 @@ def test_send_alert_success_sequence(notifier, smtp, make_job, caplog):
     assert isinstance(starttls_ctx, ssl.SSLContext)
     session.login.assert_called_once_with("bot@test.com", SECRET)
     sent = session.send_message.call_args.args[0]
-    assert sent["Subject"] == "JobWatch: 2 new internship postings"
+    assert sent["Subject"] == "InternshipWatch: 2 new internship postings"
     assert sent["To"] == "a@test.com, b@test.com"
 
-    assert "Sent JobWatch alert for 2 job(s) to 2 recipient(s)" in caplog.text
+    assert "Sent InternshipWatch alert for 2 job(s) to 2 recipient(s)" in caplog.text
     assert SECRET not in caplog.text
 
 
@@ -331,7 +331,7 @@ def test_send_alert_failures_return_false(notifier, smtp, make_job, caplog, wher
         getattr(session, where).side_effect = exc
     with caplog.at_level(logging.ERROR, logger=email_mod.logger.name):
         assert notifier.send_alert([make_job()]) is False
-    assert "Failed to send JobWatch alert via smtp.test:2525" in caplog.text
+    assert "Failed to send InternshipWatch alert via smtp.test:2525" in caplog.text
     assert type(exc).__name__ in caplog.text
     assert SECRET not in caplog.text
 

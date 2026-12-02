@@ -1,4 +1,4 @@
-"""Shared pytest configuration and fixtures for the JobWatch test suite."""
+"""Shared pytest configuration and fixtures for the InternshipWatch test suite."""
 
 from __future__ import annotations
 
