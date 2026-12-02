@@ -121,4 +121,4 @@
 [x] internships.html redirects to opportunities.html (old links keep working) — Main Engineer — Done
 [x] Feed window raised to 21 days to match the Opportunities page — Backend Engineer — Done
 [x] python main.py --rebuild-feed: backfill jobs.json from jobs already in the database — Backend Engineer — Done
-[ ] Deploy and run the backfill on Fly (the first 101 jobs were emailed before the feed existed) — User — Status
+[x] Deploy and run the backfill on Fly (the first 101 jobs were emailed before the feed existed) — User — Done (101 jobs published; token needed Contents: Read and write)
