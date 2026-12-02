@@ -28,6 +28,8 @@ parallel** (up to 8 at a time), then does the following for each one:
      `api.eu.lever.co` for EU boards).
    - `*.ashbyhq.com` / `*.ashby.com`: reads the public Ashby posting API
      (`https://api.ashbyhq.com/posting-api/job-board/<org>`).
+   - `*.myworkdayjobs.com`: opens the board in a headless browser (Playwright)
+     and searches it for each keyword. This is optional; see Workday below.
    - Anything else: a generic HTML scraper (BeautifulSoup) that looks for
      links that seem to be job postings.
 2. **Filters by keyword, then by location.** A job is kept only if its title
@@ -107,6 +109,19 @@ its current postings will be treated as new again.
 
 Any other company whose board is on Greenhouse, Lever or Ashby works the
 same way. Add its board URL.
+
+### Personal settings: `config.local.yaml`
+
+Put anything personal, such as your email address, in a `config.local.yaml`
+next to `config.yaml`. It is merged on top of `config.yaml` (nested sections
+merge key by key) and is **git-ignored**, so it never ends up in the
+repository:
+
+```yaml
+email:
+  sender: "you@gmail.com"
+  recipients: ["you@gmail.com"]
+```
 
 ### `keywords`
 
@@ -268,6 +283,37 @@ the company still works.
 Extra path segments, such as a link to a single posting, are ignored. Unlisted
 postings are skipped, and job IDs are stored as `ashby:<org>:<id>`.
 
+### Workday (any `*.myworkdayjobs.com` host)
+
+- `https://<tenant>.wd<N>.myworkdayjobs.com/<locale>/<site>`
+
+This needs Playwright: `pip install playwright && playwright install chromium`.
+The board is searched once per keyword, and only the first page of each search
+is read. **Many Workday boards (including RBC, TD, Scotiabank and BMO) answer
+automated browsers with a Cloudflare bot check.** InternshipWatch does not try
+to get around that. It logs a warning and returns no jobs, which is why those
+banks are `enabled: false` in the default config. The SimplifyJobs feed (below)
+still picks up many bank postings, for example Bank of Montreal.
+
+## Extra sources
+
+### SimplifyJobs feed (`sources.simplify`)
+
+A crowd-maintained list of internship postings across hundreds of companies,
+published on GitHub. When `sources.simplify: true`, InternshipWatch downloads
+it on every check, alongside the company boards. Its postings go through the
+same keyword and location filters. Postings from companies you already watch
+directly are skipped, so you don't get the same job twice.
+
+```yaml
+sources:
+  simplify: true
+  simplify_url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md"
+```
+
+For new-grad roles, point `simplify_url` at
+`SimplifyJobs/New-Grad-Positions/dev/README.md`.
+
 ### Generic fallback (everything else)
 
 The generic scraper downloads the page once and collects `<a>` links that
@@ -291,6 +337,18 @@ Limitations:
 If a company's careers page is actually hosted on Greenhouse, Lever or Ashby,
 use that board URL instead. It is much more reliable.
 
+## Running it unattended (start on boot, restart on crash)
+
+On Linux, install it as a systemd service:
+
+```bash
+sudo deploy/install.sh
+```
+
+Then put your password in `/etc/internshipwatch/env` and run
+`sudo systemctl start internshipwatch`. See **[deploy/README.md](deploy/README.md)**
+for status, logs, stopping and uninstalling.
+
 ## Running tests
 
 With the virtual environment active, run this from the project root:
@@ -298,6 +356,10 @@ With the virtual environment active, run this from the project root:
 ```bash
 python -m pytest
 ```
+
+By default this runs only the offline tests (no network, no browser). The
+live checks in `tests/integration/` run with `python -m pytest -m integration`.
+CI runs the offline suite on Python 3.11 for every push.
 
 The API tests in `tests/unit/test_api.py` run only if the API dependencies
 are installed (`pip install -r api/requirements.txt`). Otherwise they are
@@ -318,6 +380,8 @@ internshipwatch/
 │   ├── greenhouse.py    # Greenhouse JSON API
 │   ├── lever.py         # Lever JSON API
 │   ├── ashby.py         # Ashby posting API
+│   ├── workday.py       # Workday via headless browser (Playwright)
+│   ├── simplify.py      # SimplifyJobs GitHub feed
 │   └── generic.py       # heuristic HTML fallback
 ├── monitor/
 │   ├── detector.py      # URL -> platform -> scraper
@@ -327,6 +391,7 @@ internshipwatch/
 ├── notifier/
 │   └── email.py         # SMTP email alerts
 ├── api/                 # Phase 3 FastAPI backend (skeleton)
+├── deploy/              # systemd service + installer
 ├── website/             # landing page (single HTML file)
 └── tests/               # pytest suite (tests/unit/ for newer modules)
 ```

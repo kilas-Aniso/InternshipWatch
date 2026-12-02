@@ -13,15 +13,17 @@ SQLite, and alerts only on jobs it has never seen before.
 ### Flow
 
 ```
-main.py ──► load config.yaml ──► monitor/scheduler.py (APScheduler)
+main.py ──► load config.yaml (+ config.local.yaml) ──► monitor/scheduler.py (APScheduler)
                                         │  every N minutes
                                         ▼
-                       for each company in config (in parallel, ≤8 threads):
+                       for each enabled company (in parallel, ≤8 threads):
                          monitor/detector.py → pick scraper
-                         scraper/*.py        → get_jobs()
+                         scraper/*.py        → get_jobs()   (Workday: headless browser)
+                       alongside: scraper/simplify.py → SimplifyJobs feed
                        then, on the collected results:
-                         keyword filter      (intern, co-op, ...)
-                         storage/db.py       → keep only unseen jobs, store them
+                         keyword filter      (intern, co-op, ...)   monitor/filters.py
+                         location filter     (Canada / remote)      monitor/filters.py
+                         storage/db.py       → keep only unseen jobs (key or fingerprint)
                                         │
                                         ▼
                          notifier/email.py   → one alert listing all new jobs
@@ -42,6 +44,8 @@ main.py ──► load config.yaml ──► monitor/scheduler.py (APScheduler)
 internshipwatch/
 ├── main.py
 ├── config.yaml
+├── config.local.yaml # git-ignored personal overrides (email address)
+├── pytest.ini
 ├── PROJECT_PLAN.md
 ├── PHASE3_PLAN.md
 ├── TASKS.md
@@ -53,10 +57,13 @@ internshipwatch/
 │   ├── greenhouse.py
 │   ├── lever.py
 │   ├── ashby.py
+│   ├── workday.py    # Playwright (headless Chromium)
+│   ├── simplify.py   # SimplifyJobs GitHub feed
 │   └── generic.py
 ├── monitor/
 │   ├── __init__.py
 │   ├── detector.py
+│   ├── filters.py    # keyword + location matching (pure functions)
 │   └── scheduler.py
 ├── storage/
 │   ├── __init__.py
@@ -66,7 +73,9 @@ internshipwatch/
 │   └── email.py
 ├── api/          # Phase 3 FastAPI skeleton
 ├── website/      # landing page
-└── tests/        # tests/unit/ for newer modules
+├── deploy/       # systemd service + installer (run forever, restart on crash)
+├── .github/workflows/ci.yml   # CI: offline tests on Python 3.11
+└── tests/        # tests/unit/ for newer modules; tests/integration/ = live (opt-in)
 ```
 
 ## Team Roles
@@ -74,10 +83,10 @@ internshipwatch/
 | Role | Owns |
 |---|---|
 | Tech Lead | Architecture, integration, `main.py`, `monitor/scheduler.py`, `config.yaml`, `PROJECT_PLAN.md`, `TASKS.md` |
-| Backend Engineer | `scraper/base.py`, `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/ashby.py`, `scraper/generic.py`, `monitor/detector.py`, `api/` |
+| Backend Engineer | `scraper/*.py` (incl. `workday.py`, `simplify.py`), `monitor/detector.py`, `monitor/filters.py`, `api/` |
 | Data Engineer | `storage/db.py`, the SQLite schema, deduplication logic |
 | Platform Engineer | `notifier/email.py`, SMTP setup, email formatting |
-| DevOps Engineer | `requirements.txt`, `README.md`, folder scaffolding |
+| DevOps Engineer | `requirements.txt`, `README.md`, folder scaffolding, `deploy/`, `.github/workflows/` |
 | QA Engineer | `tests/` for every module once built |
 | Frontend Developer | `website/` |
 | Product Manager | `PHASE3_PLAN.md`, roadmap and priorities |
@@ -125,9 +134,47 @@ They return **all** listings; keyword filtering happens in the scheduler.
 ### `monitor/detector.py` (Backend)
 
 ```python
-def detect_platform(url: str) -> str: ...   # "greenhouse" | "lever" | "ashby" | "generic"
-def get_scraper(company: str, url: str, timeout: int = 15) -> BaseScraper: ...
+def detect_platform(url: str) -> str: ...   # "greenhouse" | "lever" | "ashby" | "workday" | "generic"
+def get_scraper(company: str, url: str, timeout: int = 15,
+                keywords: Iterable[str] | None = None) -> BaseScraper: ...
 ```
+
+`keywords` are passed to scrapers that search by keyword themselves (Workday).
+
+### `scraper/workday.py` (Backend)
+
+`WorkdayScraper(company, url, timeout=15, keywords=None)` drives headless
+Chromium via Playwright (imported lazily; optional dependency). It runs one
+`?q=<keyword>` search per keyword, keeps titles that match the keywords, and
+uses ids of the form `workday:<tenant>:<title-slug>[:<requisition-id>]`. If
+listings don't load within 15s it logs a warning and returns `[]`. It does
+not try to bypass bot checks. As of 2026-12, the bank boards (RBC, TD,
+Scotiabank, BMO) all serve a Cloudflare challenge, so they are
+`enabled: false` in config.
+
+### `scraper/simplify.py` (Backend)
+
+```python
+def parse_simplify_readme(text: str) -> list[Job]: ...
+def fetch_simplify_jobs(url, timeout=15, keywords=None, location_rules=None) -> list[Job]: ...
+```
+
+Parses the HTML tables in a SimplifyJobs README (one row per posting; `↳`
+continues the company above; closed 🔒 rows skipped). Ids are
+`simplify:<company-slug>:<title-slug>`. The scheduler fetches it alongside
+the company scrapes when `sources.simplify` is true, and drops postings from
+companies already watched directly (and enabled).
+
+### `monitor/filters.py` (Backend)
+
+```python
+def matches_keywords(title: str, keywords: Iterable[str]) -> bool: ...
+def check_location(location, allow=..., block=..., keep_unmatched=False) -> str: ...
+def matches_location(location, allow=..., block=..., keep_unmatched=False) -> bool: ...
+```
+
+These are pure functions shared by the scheduler and the scrapers, and
+re-exported from `monitor.scheduler`.
 
 ### `storage/db.py` (Data Engineer)
 
@@ -170,7 +217,16 @@ secret does not have to live in the file.
 companies:
   - name: Example Co
     url: https://boards.greenhouse.io/example
-keywords: [intern, internship, co-op, coop]
+    platform: greenhouse      # informational; mismatches with the URL are logged
+    enabled: true             # false = keep listed but skip
+keywords: [intern, internship, co-op, "2027"]
+locations:                  # applied after keywords; omit to disable
+  allow: [canada, remote, toronto, ...]
+  block: [new york, san francisco, ...]
+  keep_unmatched: false
+sources:
+  simplify: true
+  simplify_url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md
 schedule:
   interval_minutes: 60
   run_on_start: true
@@ -189,7 +245,10 @@ email:
 ## Rules
 
 - Every module, class and public function has a docstring.
-- No credentials in code. They come from `config.yaml` (or the environment override).
+- No credentials in code or in the repo. The email password comes from
+  `INTERNSHIPWATCH_EMAIL_PASSWORD` (from `/etc/internshipwatch/env` under
+  systemd); personal settings live in the git-ignored `config.local.yaml`.
+- Tests are offline by default; live checks are `@pytest.mark.integration`.
 - `TASKS.md` is updated immediately after every completed task.
 
 ## Phase 3: Hosted SaaS
@@ -209,3 +268,17 @@ Progress so far:
 
 - `api/`: FastAPI skeleton (`/health` works; the company and keyword routes are stubs returning 501)
 - `website/`: SaaS landing page with an early-access waitlist
+
+## Running Unattended (deploy/)
+
+`deploy/install.sh` (run with sudo) installs a systemd service that starts
+InternshipWatch on boot, restarts it 30s after a crash (at most 5 times in
+10 minutes, and never for config errors), and logs to the journal. The
+password lives in root-only `/etc/internshipwatch/env`. See
+[deploy/README.md](deploy/README.md).
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs the offline test suite on Python 3.11 for
+every push and pull request to `main`, and writes a pass/fail table to the
+job summary.
