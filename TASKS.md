@@ -24,7 +24,9 @@
 [x] Add Ashby scraper support (scraper/ashby.py, detector, Cohere + Harvey) — Backend Engineer — Done
 [x] Add parallel fetching with ThreadPoolExecutor — Backend Engineer — Done
 [x] Add cross-source deduplication fingerprint to SQLite — Backend Engineer — Done
-[ ] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Status
+[x] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Done
+[ ] Fix Shopify and Superhuman sources (both 404: not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
+[ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
 
 ## Phase 3 foundations
 
