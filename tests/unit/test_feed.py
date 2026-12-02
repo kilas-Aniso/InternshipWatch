@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 import requests
@@ -17,7 +18,15 @@ from monitor.feed import (
 )
 from scraper.base import Job
 
-NOW = "2026-12-02T05:43:00Z"
+def _iso(dt):
+    """Format an aware datetime like the feed does."""
+    return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+# Relative to the real clock, so the 14-day window never makes these tests rot.
+NOW_DT = datetime.now(timezone.utc).replace(microsecond=0)
+NOW = _iso(NOW_DT)
+YESTERDAY = _iso(NOW_DT - timedelta(days=1))
 
 
 def _job(n, company="Stripe", source="greenhouse"):
@@ -25,7 +34,7 @@ def _job(n, company="Stripe", source="greenhouse"):
     return Job(str(n), f"SWE Intern {n}", company, "Toronto, ON", f"https://x/{n}", source)
 
 
-def _entry(n, found_at="2026-12-01T00:00:00Z"):
+def _entry(n, found_at=YESTERDAY):
     """A feed entry for job ``n``."""
     return job_to_entry(_job(n), found_at)
 
@@ -59,7 +68,42 @@ def test_merge_trims_to_max_entries():
 def test_merge_moves_refound_job_to_top_without_duplicate():
     """A job already in the feed appears once, at the top, with the new time."""
     merged = merge_feed([_entry(1), _entry(2)], [_entry(2, NOW)])
-    assert [(e["url"], e["found_at"]) for e in merged] == [("https://x/2", NOW), ("https://x/1", "2026-12-01T00:00:00Z")]
+    assert [(e["url"], e["found_at"]) for e in merged] == [("https://x/2", NOW), ("https://x/1", YESTERDAY)]
+
+
+def test_merge_drops_entries_older_than_max_age():
+    """Entries found more than max_age_days ago (or with no usable date) are pruned."""
+    old = _entry(1, _iso(NOW_DT - timedelta(days=15)))
+    edge = _entry(2, _iso(NOW_DT - timedelta(days=13, hours=23)))
+    undated = {**_entry(3), "found_at": "sometime"}
+    merged = merge_feed([old, edge, undated], [_entry(4, NOW)], max_age_days=14, now=NOW_DT)
+    assert [e["url"] for e in merged] == ["https://x/4", "https://x/2"]
+
+
+def test_merge_age_then_cap():
+    """Within the window everything is kept up to max_entries (newest first)."""
+    recent = [_entry(i, _iso(NOW_DT - timedelta(minutes=i))) for i in range(600)]
+    merged = merge_feed(recent, [], max_entries=500, max_age_days=14, now=NOW_DT)
+    assert len(merged) == 500 and merged[0]["url"] == "https://x/0"
+
+
+def test_merge_without_age_limit_keeps_old_entries():
+    """max_age_days=None disables age pruning."""
+    old = _entry(1, "2020-01-01T00:00:00Z")
+    assert merge_feed([old], []) == [old]
+
+
+def test_defaults_are_500_entries_and_14_days():
+    """The documented defaults."""
+    assert feed.DEFAULT_MAX_ENTRIES == 500 and feed.DEFAULT_MAX_AGE_DAYS == 14
+
+
+def test_update_feed_prunes_old_entries_on_write(tmp_path):
+    """Writing the feed drops entries older than 14 days."""
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(1, _iso(NOW_DT - timedelta(days=20))), _entry(2)])
+    update_feed({"feed": {"enabled": True, "path": str(path)}}, [_job(3)], now=NOW)
+    assert [e["url"] for e in load_feed(path)] == ["https://x/3", "https://x/2"]
 
 
 def test_merge_drops_malformed_entries_and_extra_fields():
