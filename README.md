@@ -1,0 +1,258 @@
+# JobWatch
+
+JobWatch watches company career pages for new internship and co-op postings
+and emails you when one appears. It reads the real job listings rather than
+diffing raw HTML, so you are only alerted about postings it has never seen
+before.
+
+## How it works
+
+On every check, JobWatch does the following for each company in `config.yaml`:
+
+1. **Picks a scraper from the URL's hostname.**
+   - `*.greenhouse.io`: reads the public Greenhouse JSON API
+     (`https://boards-api.greenhouse.io/v1/boards/<token>/jobs`).
+   - `*.lever.co`: reads the public Lever postings API
+     (`https://api.lever.co/v0/postings/<company>?mode=json`, or
+     `api.eu.lever.co` for EU boards).
+   - Anything else: a generic HTML scraper (BeautifulSoup) that looks for
+     links that seem to be job postings.
+2. **Filters by keyword.** A job is kept only if its title contains one of
+   the configured keywords as a **whole word**. Matching ignores case and
+   accepts a plural "s", so `intern` matches "Software Intern" and "Interns"
+   but not "Internal Audit Manager".
+3. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
+   database keyed on `(source, company, job_id)`. Only jobs not already in
+   the database count as new.
+4. **Sends one email alert** listing every new job, grouped by company, with
+   title, location (when known) and link. It uses SMTP with STARTTLS (Gmail
+   by default).
+
+If one company's page fails (network error, bad URL, parse failure), the
+error is logged and the remaining companies are still checked.
+
+## Requirements
+
+- Python 3.10 or newer
+- A Gmail account with an App Password, if you want email alerts (see below)
+
+## Setup
+
+On most Linux and macOS systems the interpreter is called `python3`. Use it
+to create the virtual environment:
+
+```bash
+cd jobwatch
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Once the venv is active, `python` points to the venv's interpreter, so the
+commands below use `python`.
+
+## Configuration
+
+All settings live in `config.yaml`, next to `main.py`. Use `--config` to point
+at a different file.
+
+### `companies`
+
+The career pages to watch. Each entry needs a `url`. `name` is optional; if
+you leave it out, the URL is used as the name.
+
+```yaml
+companies:
+  - name: Acme
+    url: https://boards.greenhouse.io/acme
+  - name: Globex
+    url: https://jobs.lever.co/globex
+  - name: Initech
+    url: https://initech.example.com/careers
+```
+
+The company name is part of the dedup key. If you rename a company, all of
+its current postings will be treated as new again.
+
+### `keywords`
+
+A job is reported only if its title contains one of these words (whole word,
+case-insensitive, optional plural "s"). An empty list reports **every** job.
+
+```yaml
+keywords: [intern, internship, co-op, coop]
+```
+
+### `schedule`
+
+```yaml
+schedule:
+  interval_minutes: 60   # minutes between checks (minimum 1)
+  run_on_start: true     # also check immediately at startup
+```
+
+If `run_on_start` is `false`, the first check runs one interval after
+startup. Checks never overlap. If a check is still running when the next one
+is due, the missed runs are merged into a single later run.
+
+### `storage`
+
+```yaml
+storage:
+  db_path: jobwatch.db
+```
+
+The SQLite file is created on first use. A relative path is resolved from the
+**config file's folder**, not from your current directory. Delete the file to
+make JobWatch forget every job it has seen.
+
+### `request_timeout`
+
+The timeout in seconds for each HTTP request (default `15`).
+
+### `email`
+
+```yaml
+email:
+  enabled: true
+  smtp_host: smtp.gmail.com   # default if empty
+  smtp_port: 587              # STARTTLS; default if empty
+  sender: "you@gmail.com"     # also the SMTP login
+  password: ""                # leave empty; use the env var below
+  recipients: ["you@gmail.com"]
+```
+
+- `enabled: false` turns alerts off. New jobs are then only logged. This is
+  the same as running with `--no-email`.
+- `recipients` can be a list or a single address.
+- If email is enabled but `sender`, the password or `recipients` is missing,
+  JobWatch exits with an error (exit code 2) that names the missing fields.
+
+#### Getting a Gmail App Password
+
+Gmail does not accept your normal password over SMTP. You need an App
+Password:
+
+1. Turn on **2-Step Verification** for your Google Account. App Passwords
+   are not available without it.
+2. Go to **Google Account → Security → App passwords**. If the option is not
+   listed, search "App passwords" in your Google Account settings.
+3. Create an app password (any name, e.g. "JobWatch") and copy the
+   16-character password.
+
+#### Keep the password out of the file
+
+Set the password as an environment variable instead of writing it in
+`config.yaml`:
+
+```bash
+export JOBWATCH_EMAIL_PASSWORD='abcd efgh ijkl mnop'
+```
+
+When `JOBWATCH_EMAIL_PASSWORD` is set and not empty, it overrides
+`email.password`. If you must put the password in the file, do not commit
+the file.
+
+## Usage
+
+```bash
+python main.py                         # run forever, checking on the schedule (Ctrl+C to stop)
+python main.py --once                  # run a single check and exit
+python main.py --once --no-email       # single check; log new jobs instead of emailing
+python main.py --config other.yaml     # use another config file
+python main.py --log-level DEBUG       # DEBUG, INFO (default), WARNING or ERROR
+```
+
+| Flag | Effect |
+|---|---|
+| `--once` | Run one check and exit instead of starting the scheduler. |
+| `--no-email` | Do not send email. New jobs are logged (`NEW: company \| title \| url`) and still saved to the database. |
+| `--config PATH` | Path to the config file (default: `config.yaml` next to `main.py`). |
+| `--log-level LEVEL` | Logging verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
+
+### First run: seed the database quietly
+
+The database starts empty, so on the first run **every posting that
+currently matches your keywords is treated as new** and all of them go out in
+one email. To avoid that, seed the database without sending email first:
+
+```bash
+python main.py --once --no-email   # records all current postings, sends nothing
+python main.py                     # from now on, only genuinely new postings are emailed
+```
+
+A job is recorded as seen only after its alert email is sent successfully. If
+sending fails (look for `Failed to send alert email` in the logs), the job stays
+unrecorded and is retried on the next check.
+
+## Supported URLs
+
+### Greenhouse (any `*.greenhouse.io` host)
+
+- `https://boards.greenhouse.io/<token>`
+- `https://job-boards.greenhouse.io/<token>`. Extra path segments such as
+  `/jobs/123` are ignored.
+- Embed URLs: `https://boards.greenhouse.io/embed/job_board?for=<token>`
+
+### Lever (any `*.lever.co` host)
+
+- `https://jobs.lever.co/<company>`
+- `https://jobs.eu.lever.co/<company>` (uses the EU API)
+
+Only the first path segment is used, so a link to a single posting under
+the company still works.
+
+### Generic fallback (everything else)
+
+The generic scraper downloads the page once and collects `<a>` links that
+look like individual postings. A link counts if its URL path contains words
+like `job`, `career`, `position`, `opening` or `posting`, or if its text
+contains a job-title word such as "intern", "co-op", "engineer" or "analyst".
+Navigation links like "View all jobs" or "Apply now" are skipped.
+
+Limitations:
+
+- **No JavaScript rendering.** Many career sites (Workday, iCIMS, custom
+  React apps, ...) load their listings with JavaScript. The generic scraper
+  sees only the initial HTML and may find nothing on those sites.
+- **Heuristic matching.** It can miss real postings or pick up links that are
+  not postings. The link text is used as the job title, and the location is
+  always empty.
+- **Only one page.** Pagination and "load more" buttons are not followed.
+- The posting URL is the job ID. If a site changes its URLs, those jobs
+  will be reported again.
+
+If a company's careers page is actually hosted on Greenhouse or Lever, use
+that board URL instead. It is much more reliable.
+
+## Running tests
+
+With the virtual environment active, run this from the project root:
+
+```bash
+python -m pytest
+```
+
+## Project structure
+
+```
+jobwatch/
+├── main.py              # CLI entry point: config loading, flags, startup
+├── config.yaml          # all settings
+├── requirements.txt
+├── PROJECT_PLAN.md      # architecture and interface contract
+├── TASKS.md
+├── scraper/
+│   ├── base.py          # Job dataclass, BaseScraper, ScraperError
+│   ├── greenhouse.py    # Greenhouse JSON API
+│   ├── lever.py         # Lever JSON API
+│   └── generic.py       # heuristic HTML fallback
+├── monitor/
+│   ├── detector.py      # URL -> platform -> scraper
+│   └── scheduler.py     # keyword filter, check loop, APScheduler
+├── storage/
+│   └── db.py            # SQLite storage and deduplication
+├── notifier/
+│   └── email.py         # SMTP email alerts
+└── tests/
+```

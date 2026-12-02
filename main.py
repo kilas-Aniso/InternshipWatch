@@ -1,0 +1,140 @@
+"""JobWatch entry point.
+
+Loads ``config.yaml``, sets up logging and the email notifier, then either
+runs a single check (``--once``) or starts the recurring scheduler.
+
+Usage::
+
+    python main.py                  # run forever on the configured schedule
+    python main.py --once           # run one check and exit
+    python main.py --once --no-email
+    python main.py --config path/to/config.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from monitor.scheduler import run_check, start_scheduler
+from notifier.email import EmailNotifier
+
+logger = logging.getLogger("jobwatch")
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
+
+
+class ConfigError(Exception):
+    """Raised when the configuration file is missing or invalid."""
+
+
+def load_config(path: str | Path) -> dict[str, Any]:
+    """Read, validate and normalise the YAML configuration file.
+
+    A relative ``storage.db_path`` is resolved against the config file's
+    folder, so the database location does not depend on the current directory.
+
+    Raises:
+        ConfigError: If the file is missing, unparsable or has no companies.
+    """
+    path = Path(path).expanduser().resolve()
+    try:
+        with path.open(encoding="utf-8") as fh:
+            config = yaml.safe_load(fh) or {}
+    except FileNotFoundError as exc:
+        raise ConfigError(f"Config file not found: {path}") from exc
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Invalid YAML in {path}: {exc}") from exc
+
+    if not isinstance(config, dict):
+        raise ConfigError(f"{path} must contain a YAML mapping at the top level")
+
+    companies = config.get("companies")
+    if not isinstance(companies, list) or not companies:
+        raise ConfigError("config: 'companies' must be a non-empty list")
+    for i, company in enumerate(companies):
+        if not isinstance(company, dict) or not company.get("url"):
+            raise ConfigError(f"config: companies[{i}] needs at least a 'url'")
+
+    keywords = config.get("keywords") or []
+    if not isinstance(keywords, list):
+        raise ConfigError("config: 'keywords' must be a list")
+    config["keywords"] = [str(k) for k in keywords]
+
+    storage = config.setdefault("storage", {}) or {}
+    config["storage"] = storage
+    db_path = Path(storage.get("db_path") or "jobwatch.db").expanduser()
+    if not db_path.is_absolute():
+        db_path = path.parent / db_path
+    storage["db_path"] = str(db_path)
+
+    config.setdefault("schedule", {})
+    config.setdefault("email", {})
+    return config
+
+
+def build_notifier(config: dict[str, Any], disabled: bool = False) -> EmailNotifier | None:
+    """Create the email notifier, or return None when email is turned off.
+
+    Raises:
+        ConfigError: If email is enabled but its settings are incomplete.
+    """
+    email_cfg = config.get("email") or {}
+    if disabled or not email_cfg.get("enabled", True):
+        logger.info("Email alerts disabled; new jobs will only be logged")
+        return None
+    try:
+        return EmailNotifier.from_config(email_cfg)
+    except ValueError as exc:
+        raise ConfigError(
+            f"Email settings incomplete: {exc}. Fill in the 'email' section of "
+            "config.yaml (or set JOBWATCH_EMAIL_PASSWORD), or run with --no-email."
+        ) from exc
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        prog="jobwatch",
+        description="Watch career pages for new internship/co-op postings.",
+    )
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG),
+                        help="path to config.yaml (default: next to main.py)")
+    parser.add_argument("--once", action="store_true",
+                        help="run a single check and exit")
+    parser.add_argument("--no-email", action="store_true",
+                        help="log new jobs instead of emailing them")
+    parser.add_argument("--log-level", default="INFO",
+                        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+                        help="logging verbosity (default: INFO)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run JobWatch and return a process exit code."""
+    args = parse_args(argv)
+    logging.basicConfig(
+        level=args.log_level,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    )
+    try:
+        config = load_config(args.config)
+        notifier = build_notifier(config, disabled=args.no_email)
+    except ConfigError as exc:
+        logger.error("%s", exc)
+        return 2
+
+    if args.once:
+        run_check(config, notifier)
+        return 0
+    start_scheduler(config, notifier)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

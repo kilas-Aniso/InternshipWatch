@@ -1,0 +1,39 @@
+# JobWatch configuration.
+# Every setting lives here; nothing is hardcoded in the code.
+
+# Career pages to watch. Greenhouse and Lever URLs are detected automatically
+# and read through their JSON APIs; any other URL uses the generic HTML scraper.
+# Replace these examples with the companies you care about.
+companies:
+  - name: Example Greenhouse Co
+    url: https://boards.greenhouse.io/example
+  - name: Example Lever Co
+    url: https://jobs.lever.co/example
+  - name: Example Generic Co
+    url: https://example.com/careers
+
+# A job is reported only if its title contains one of these as a whole word
+# (case-insensitive, plural "s" allowed, so "intern" does not match "Internal").
+# An empty list reports every job.
+keywords:
+  - intern
+  - internship
+  - co-op
+  - coop
+
+schedule:
+  interval_minutes: 60   # how often to check all companies
+  run_on_start: true     # run one check immediately at startup
+
+storage:
+  db_path: jobwatch.db   # SQLite file; relative paths resolve from this config file's folder
+
+request_timeout: 15      # seconds per HTTP request
+
+email:
+  enabled: true
+  smtp_host: smtp.gmail.com
+  smtp_port: 587
+  sender: ""             # your Gmail address
+  password: ""           # a Gmail App Password; better: leave empty and set JOBWATCH_EMAIL_PASSWORD
+  recipients: []         # e.g. ["you@example.com"]
