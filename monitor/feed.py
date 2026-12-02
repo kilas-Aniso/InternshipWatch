@@ -37,7 +37,7 @@ from scraper.base import Job
 logger = logging.getLogger(__name__)
 
 TOKEN_ENV_VAR = "GITHUB_TOKEN"
-DEFAULT_MAX_ENTRIES = 500
+DEFAULT_MAX_ENTRIES = 1000
 DEFAULT_MAX_AGE_DAYS = 21
 DEFAULT_REPO_PATH = "website/jobs.json"
 DEFAULT_BRANCH = "main"
@@ -70,6 +70,49 @@ def _entry_key(entry: dict[str, Any]) -> str:
     return str(entry.get("url") or f"{entry.get('company')}|{entry.get('title')}").strip().lower()
 
 
+# Sources that list many companies: one fetch per check covers all of them.
+FEED_SOURCES = ("simplify", "community")
+
+
+def _group_key(source: Any, company: Any) -> str:
+    """Unit that is fetched together: a whole feed source, or one company's board."""
+    source = str(source or "").strip().lower()
+    if source in FEED_SOURCES:
+        return source
+    return f"{source}|{str(company or '').strip().lower()}"
+
+
+class OpenPostings:
+    """The postings that are open right now, from this check's fetch.
+
+    ``groups`` are the sources (a feed, or one company's board) that returned
+    at least one posting. Only those can say a posting closed: if a board or
+    feed failed to load, its entries aren't treated as closed.
+    """
+
+    def __init__(self, jobs: Iterable[Job], found_at: str) -> None:
+        """Index ``jobs`` by entry key; ``found_at`` stamps any that get added."""
+        self.entries: dict[str, dict[str, str]] = {}
+        self.groups: set[str] = set()
+        for job in jobs:
+            entry = job_to_entry(job, found_at)
+            self.entries.setdefault(_entry_key(entry), entry)
+            self.groups.add(_group_key(job.source, job.company))
+
+    def __bool__(self) -> bool:
+        """True if anything was fetched."""
+        return bool(self.entries)
+
+    def is_closed(self, entry: dict[str, Any]) -> bool:
+        """Its source answered this check and no longer lists it."""
+        return (_entry_key(entry) not in self.entries
+                and _group_key(entry.get("source"), entry.get("company")) in self.groups)
+
+    def is_open(self, entry: dict[str, Any]) -> bool:
+        """Its source lists it right now."""
+        return _entry_key(entry) in self.entries
+
+
 def parse_found_at(value: Any) -> datetime | None:
     """Parse an entry's ``found_at`` (ISO 8601, ``Z`` allowed) as aware UTC, or None."""
     if not isinstance(value, str) or not value:
@@ -92,21 +135,25 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
                max_entries: int = DEFAULT_MAX_ENTRIES,
                max_age_days: float | None = None,
                now: datetime | None = None,
-               posted_lookup: dict[str, str] | None = None) -> list[dict[str, Any]]:
+               posted_lookup: dict[str, str] | None = None,
+               open_postings: "OpenPostings | None" = None) -> list[dict[str, Any]]:
     """Combine new and existing entries into the feed, newest posting first.
 
     Steps:
 
-    1. New entries first, then existing ones; duplicates (same URL) keep the
+    1. New entries first, then existing ones, then (with ``open_postings``)
+       open postings missing from the feed; duplicates (same URL) keep the
        first occurrence, so a re-found posting replaces its old entry.
     2. Entries without a ``posted_at`` get one from ``posted_lookup``
        (URL -> posted_at) when available; this backfills older entries.
-    3. If ``max_age_days`` is set, drop entries *found* longer ago than that
-       (or with an unreadable ``found_at``). The found date, not the posting
-       date, so the file keeps everything seen recently; the website applies
-       its own "posted in the last N days" filter on top.
-    4. Sort by posting date (else found date), newest first; ties keep order.
-    5. Keep at most ``max_entries``.
+    3. With ``open_postings``: drop entries that closed (their source answered
+       this check and no longer lists them). Open ones are always kept.
+    4. If ``max_age_days`` is set, drop the remaining entries *found* longer
+       ago than that (or with an unreadable ``found_at``). With
+       ``open_postings`` this only affects entries whose source didn't answer,
+       a grace period so they don't linger forever.
+    5. Sort by posting date (else found date), newest first; ties keep order.
+    6. Keep at most ``max_entries``.
 
     Malformed existing entries (not objects) are discarded.
     """
@@ -116,7 +163,8 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
     lookup = posted_lookup or {}
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for entry in [*new_entries, *existing]:
+    missing_open = list(open_postings.entries.values()) if open_postings else []
+    for entry in [*new_entries, *existing, *missing_open]:
         if not isinstance(entry, dict):
             continue
         key = _entry_key(entry)
@@ -126,6 +174,12 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
         clean = {field: entry.get(field) or "" for field in FIELDS}
         if not clean["posted_at"] and clean["url"] in lookup:
             clean["posted_at"] = lookup[clean["url"]]
+        if open_postings:
+            if open_postings.is_closed(clean):
+                continue
+            if open_postings.is_open(clean):
+                merged.append(clean)
+                continue
         if cutoff is not None:
             found = parse_found_at(clean["found_at"])
             if found is None or found < cutoff:
@@ -196,12 +250,14 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                       max_entries: int = DEFAULT_MAX_ENTRIES,
                       max_age_days: float | None = DEFAULT_MAX_AGE_DAYS,
                       posted_lookup: dict[str, str] | None = None,
-                      timeout: float = API_TIMEOUT_S, attempts: int = 2) -> bool:
+                      timeout: float = API_TIMEOUT_S, attempts: int = 2,
+                      open_postings: OpenPostings | None = None) -> bool:
     """Merge ``new_entries`` into the feed file on GitHub and commit it.
 
     The current file on GitHub is the base, so the published feed stays
     correct even if the worker's local copy was lost. ``posted_lookup`` fills
-    in missing posting dates. No commit is made when nothing changes. A
+    in missing posting dates; ``open_postings`` removes closed postings and
+    adds open ones that are missing. No commit is made when nothing changes. A
     conflict (someone else committed the file in between) is retried once
     with a fresh read. Returns True if a commit was made or none was needed.
     """
@@ -224,12 +280,12 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                 current = parse_feed(base64.b64decode(body.get("content", "")).decode("utf-8"))
 
             merged = merge_feed(current, new_entries, max_entries, max_age_days,
-                                posted_lookup=posted_lookup)
+                                posted_lookup=posted_lookup, open_postings=open_postings)
             if merged == normalise_feed(current):
                 logger.debug("Job feed on GitHub already up to date")
                 return True
 
-            message = f"{COMMIT_MESSAGE} (+{len(new_entries)})" if new_entries else f"{COMMIT_MESSAGE} (posting dates)"
+            message = feed_commit_message(current, merged)
             payload: dict[str, Any] = {
                 "message": message,
                 "content": base64.b64encode(serialize_feed(merged).encode("utf-8")).decode("ascii"),
@@ -255,8 +311,21 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
     return False
 
 
+def feed_commit_message(before: Iterable[dict[str, Any]], after: Iterable[dict[str, Any]]) -> str:
+    """"chore: update job feed (+3, -2 closed)", or "(posting dates)" if only dates changed."""
+    old = {_entry_key(e) for e in before if isinstance(e, dict)}
+    new = {_entry_key(e) for e in after}
+    parts = []
+    if new - old:
+        parts.append(f"+{len(new - old)}")
+    if old - new:
+        parts.append(f"-{len(old - new)} closed")
+    return f"{COMMIT_MESSAGE} ({', '.join(parts) or 'posting dates'})"
+
+
 def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
-                       lookup: dict[str, str], *, force_publish: bool, label: str) -> None:
+                       lookup: dict[str, str], *, force_publish: bool, label: str,
+                       open_postings: OpenPostings | None = None) -> None:
     """Merge ``entries`` into the local file and GitHub. Never raises.
 
     The local file is rewritten only if its content changes. GitHub is
@@ -271,7 +340,8 @@ def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
     if path:
         try:
             existing = load_feed(path)
-            merged = merge_feed(existing, entries, max_entries, max_age_days, posted_lookup=lookup)
+            merged = merge_feed(existing, entries, max_entries, max_age_days, posted_lookup=lookup,
+                                open_postings=open_postings)
             if merged != normalise_feed(existing) or not Path(path).exists():
                 write_feed_atomic(path, merged)
                 changed = True
@@ -289,7 +359,7 @@ def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
                               path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
                               branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
                               max_entries=max_entries, max_age_days=max_age_days,
-                              posted_lookup=lookup)
+                              posted_lookup=lookup, open_postings=open_postings)
         except Exception as exc:  # noqa: BLE001 - never break the monitor
             logger.warning("Could not publish job feed to GitHub: %s", exc)
     elif repo:
@@ -316,8 +386,10 @@ def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]],
         found = parse_found_at(first_seen)
         if found is not None:
             entries.append(job_to_entry(job, found.replace(microsecond=0).isoformat().replace("+00:00", "Z")))
-    _write_and_publish(feed_cfg, entries, posted_lookup_from(current_jobs),
-                       force_publish=True, label="rebuilt")
+    current = list(current_jobs or [])
+    _write_and_publish(feed_cfg, entries, posted_lookup_from(current),
+                       force_publish=True, label="rebuilt",
+                       open_postings=OpenPostings(current, utc_now_iso()) if current else None)
     return len(entries)
 
 
@@ -325,10 +397,11 @@ def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = N
                 current_jobs: Iterable[Job] | None = None) -> None:
     """Add ``new_jobs`` to the feed (local file and, if configured, GitHub).
 
-    ``current_jobs`` are all postings that matched this check; their posting
-    dates fill in entries that don't have one yet (older entries, or ones
-    added before posting dates were recorded). With no new jobs, the feed is
-    only touched if that fills something in. Does nothing when
+    ``current_jobs`` are all postings that matched this check (the open
+    postings). They keep the feed in step with reality: entries whose source
+    no longer lists them are removed as closed, open ones missing from the
+    feed are added, and missing posting dates are filled in. With no new
+    jobs, the feed is only touched if one of those changes something. Does nothing when
     ``feed.enabled`` is false. Never raises: failures are logged as warnings.
     """
     feed_cfg = config.get("feed") or {}
@@ -336,7 +409,10 @@ def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = N
         return
     found_at = now or utc_now_iso()
     entries = [job_to_entry(job, found_at) for job in new_jobs]
-    lookup = posted_lookup_from(current_jobs)
-    if not entries and not lookup:
+    current = list(current_jobs or [])
+    lookup = posted_lookup_from(current)
+    open_postings = OpenPostings(current, found_at) if current else None
+    if not entries and not open_postings:
         return
-    _write_and_publish(feed_cfg, entries, lookup, force_publish=False, label="updated")
+    _write_and_publish(feed_cfg, entries, lookup, force_publish=False, label="updated",
+                       open_postings=open_postings)

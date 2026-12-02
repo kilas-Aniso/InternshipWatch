@@ -140,3 +140,5 @@
 [x] Opportunities: "Community" source filter; footer credits the community repo — Frontend — Done
 [x] tests/test_community_scraper.py (61 tests); live --once run: 160 community jobs alongside SimplifyJobs/Greenhouse/Ashby — QA Engineer — Done
 [ ] Deploy the worker so the community source goes live (flyctl deploy --ha=false) — User — Status
+[x] Feed holds every OPEN posting: closed ones (no longer listed by a source that answered) removed each check; missing open ones added; cap 1000 — Backend Engineer — Done
+[x] Opportunities/homepage: no 3-week cutoff; "Posted: Any time | Last 7 days" filter; footer says closed postings are removed — Frontend — Done

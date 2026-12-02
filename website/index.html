@@ -105,7 +105,7 @@
     var body = document.getElementById("preview-body");
     jobs.slice(0, 5).forEach(function (job) { body.appendChild(IW.row(job, false)); });
     document.getElementById("preview-count").textContent =
-      "Showing " + Math.min(5, jobs.length) + " of " + jobs.length + " internship" + (jobs.length === 1 ? "" : "s") + " posted in the last 3 weeks";
+      "Showing " + Math.min(5, jobs.length) + " of " + jobs.length + " open internship" + (jobs.length === 1 ? "" : "s");
     document.getElementById("preview").hidden = false;
   }).catch(function () { /* keep the preview hidden */ });
 
