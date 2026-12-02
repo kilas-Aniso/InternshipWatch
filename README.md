@@ -160,7 +160,7 @@ check logs how many jobs passed and how many were skipped. Run with
 
 ```yaml
 schedule:
-  interval_minutes: 60   # minutes between checks (minimum 1)
+  interval_minutes: 20   # minutes between checks (minimum 1)
   run_on_start: true     # also check immediately at startup
 ```
 

@@ -137,7 +137,7 @@ sources:
   # New-grad roles instead/as well: SimplifyJobs/New-Grad-Positions/dev/README.md
 
 schedule:
-  interval_minutes: 60   # how often to check all companies
+  interval_minutes: 20   # how often to check all companies
   run_on_start: true     # run one check immediately at startup
 
 storage:
