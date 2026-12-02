@@ -53,6 +53,18 @@ If the logs say `Could not publish job feed ... check GITHUB_TOKEN`, the
 token is wrong, has expired, or lacks *Contents: Read and write* on this
 repository.
 
+## Backfill jobs found before the feed existed
+
+The feed only adds jobs as they're found. To also list jobs the worker had
+already emailed, which it remembers in its database, run once:
+
+```bash
+flyctl ssh console -a internshipwatch-worker -C "python main.py --rebuild-feed"
+```
+
+This publishes those jobs with their original dates, keeping only the last
+21 days.
+
 ## Good to know
 
 - These commits land on `main`, so run `git pull --rebase` before you push

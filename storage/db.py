@@ -217,6 +217,18 @@ class JobDatabase:
             for job_id, title, company, location, url, source in rows
         ]
 
+    def get_jobs_with_first_seen(self) -> list[tuple[Job, str]]:
+        """Return ``(job, first_seen)`` pairs, newest first (``first_seen`` is ISO 8601 UTC)."""
+        rows = self._db.execute(
+            "SELECT job_id, title, company, location, url, source, first_seen "
+            "FROM jobs ORDER BY first_seen DESC, id DESC"
+        ).fetchall()
+        return [
+            (Job(job_id=job_id, title=title, company=company, location=location, url=url, source=source),
+             first_seen)
+            for job_id, title, company, location, url, source, first_seen in rows
+        ]
+
     def close(self) -> None:
         """Close the connection. Safe to call more than once."""
         if self._conn is not None:

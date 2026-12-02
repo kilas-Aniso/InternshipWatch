@@ -148,7 +148,7 @@ feed:
   enabled: true
   path: website/jobs.json
   max_entries: 500
-  max_age_days: 14
+  max_age_days: 21
   github_repo: kilas-Aniso/internshipwatch
   github_path: website/jobs.json
   github_branch: main

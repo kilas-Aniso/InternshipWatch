@@ -89,8 +89,8 @@
 [x] GitHub Pages source set to GitHub Actions; site live at https://kilas-aniso.github.io/internshipwatch — User — Done
 [x] Formspree form mnpdezwp connected to the waitlist form — User — Done
 [x] flyctl installed locally (~/.fly/bin/flyctl, on PATH via ~/.bashrc) and logged in — User — Done
-[ ] Fix email on Fly: the stored password is 13 characters, Gmail rejects it; set a 16-letter Gmail App Password with fly secrets set — User — Status
-[ ] Redeploy (flyctl deploy --ha=false) so the worker uses the 20-minute interval (deployed release still runs every 60) — User — Status
+[x] Fix email on Fly: the stored password is 13 characters, Gmail rejects it; set a 16-letter Gmail App Password with fly secrets set — User — Done
+[x] Redeploy (flyctl deploy --ha=false) so the worker uses the 20-minute interval (deployed release still runs every 60) — User — Done
 
 ## Phase 3: hosted multi-user version (next)
 
@@ -109,9 +109,16 @@
 [x] Live Internship Feed section on the landing page (10 newest, source badges, "found … ago", empty/error states) — Frontend Developer — Done
 [x] GitHub token guide (fine-grained, this repo only, Contents read/write) — DevOps Engineer — Done
 [x] QA: local run with a fresh database wrote 50 valid entries; page renders feed, empty state and escapes unsafe data — QA Engineer — Done
-[ ] Create the fine-grained GitHub token and run flyctl secrets set GITHUB_TOKEN=... — User — Status
-[ ] Redeploy the worker (flyctl deploy --ha=false) to ship the feed code — User — Status
+[x] Create the fine-grained GitHub token and run flyctl secrets set GITHUB_TOKEN=... — User — Done
+[x] Redeploy the worker (flyctl deploy --ha=false) to ship the feed code — User — Done
 [x] Live feed on website — Frontend Developer — Done
 [x] Multi-page website with dedicated internships page (shared nav/footer/CSS, filters, 14-day window) — Frontend Developer — Done
 [x] Rewrite homepage copy (hero, 4 stats, how it works, waitlist, footer); feed moved off the homepage — Frontend Developer — Done
 [x] jobs.json keeps jobs from the last 14 days, up to 500 (feed.max_age_days, feed.max_entries) — Backend Engineer — Done
+[x] Multi-page website — Frontend Developer — Done
+[x] Opportunities table page (opportunities.html: 21-day table, location/source filters, sticky header) — Main Engineer — Done
+[x] Homepage cleanup: nav Home | Opportunities | Join Waitlist, FAQ and filler removed, dead CSS removed — Main Engineer — Done
+[x] internships.html redirects to opportunities.html (old links keep working) — Main Engineer — Done
+[x] Feed window raised to 21 days to match the Opportunities page — Backend Engineer — Done
+[x] python main.py --rebuild-feed: backfill jobs.json from jobs already in the database — Backend Engineer — Done
+[ ] Deploy and run the backfill on Fly (the first 101 jobs were emailed before the feed existed) — User — Status

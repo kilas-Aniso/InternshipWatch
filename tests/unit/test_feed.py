@@ -93,15 +93,15 @@ def test_merge_without_age_limit_keeps_old_entries():
     assert merge_feed([old], []) == [old]
 
 
-def test_defaults_are_500_entries_and_14_days():
+def test_defaults_are_500_entries_and_21_days():
     """The documented defaults."""
-    assert feed.DEFAULT_MAX_ENTRIES == 500 and feed.DEFAULT_MAX_AGE_DAYS == 14
+    assert feed.DEFAULT_MAX_ENTRIES == 500 and feed.DEFAULT_MAX_AGE_DAYS == 21
 
 
 def test_update_feed_prunes_old_entries_on_write(tmp_path):
-    """Writing the feed drops entries older than 14 days."""
+    """Writing the feed drops entries older than the default 21 days."""
     path = tmp_path / "jobs.json"
-    write_feed_atomic(path, [_entry(1, _iso(NOW_DT - timedelta(days=20))), _entry(2)])
+    write_feed_atomic(path, [_entry(1, _iso(NOW_DT - timedelta(days=22))), _entry(2)])
     update_feed({"feed": {"enabled": True, "path": str(path)}}, [_job(3)], now=NOW)
     assert [e["url"] for e in load_feed(path)] == ["https://x/3", "https://x/2"]
 
@@ -335,3 +335,63 @@ def test_run_check_writes_feed_with_no_email(monkeypatch, tmp_path):
     monkeypatch.setattr(scheduler, "scrape_company", lambda c, t, keywords=None: [_job(1)])
     scheduler.run_check(_cfg(tmp_path), None)
     assert len(load_feed(tmp_path / "jobs.json")) == 1
+
+
+# --- rebuild from the database (backfill) ---------------------------------------------
+
+
+def test_rebuild_feed_from_database(tmp_path, monkeypatch):
+    """--rebuild-feed lists recorded jobs with their original first_seen, newest first, within 21 days."""
+    import main
+    from storage.db import JobDatabase
+
+    db_path = tmp_path / "j.db"
+    with JobDatabase(str(db_path)) as db:
+        db.filter_new_jobs([_job(1), _job(2)])
+    # Backdate one job beyond the window and one inside it.
+    import sqlite3
+    conn = sqlite3.connect(db_path)
+    conn.execute("UPDATE jobs SET first_seen=? WHERE job_id='1'", ((NOW_DT - timedelta(days=30)).isoformat(),))
+    conn.execute("UPDATE jobs SET first_seen=? WHERE job_id='2'", ((NOW_DT - timedelta(days=2)).isoformat(),))
+    conn.commit(); conn.close()
+
+    feed_path = tmp_path / "jobs.json"
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "companies:\n  - name: A\n    url: https://a\nkeywords: [intern]\n"
+        f"storage:\n  db_path: {db_path}\n"
+        f"feed:\n  enabled: true\n  path: {feed_path}\n  github_repo: o/r\n"
+    )
+    monkeypatch.setattr(feed.requests, "get", lambda *a, **k: pytest.fail("no token, no GitHub call"))
+    assert main.main(["--config", str(cfg), "--rebuild-feed"]) == 0
+    entries = load_feed(feed_path)
+    assert [e["url"] for e in entries] == ["https://x/2"]
+    assert entries[0]["found_at"] == _iso(NOW_DT - timedelta(days=2))
+
+
+def test_rebuild_keeps_existing_entries_sorted(tmp_path):
+    """Backfilled (older) entries slot in below newer ones already in the feed."""
+    from monitor.feed import rebuild_feed
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(9, NOW)])
+    rebuild_feed({"feed": {"enabled": True, "path": str(path)}},
+                 [(_job(1), (NOW_DT - timedelta(days=3)).isoformat()), (_job(2), (NOW_DT - timedelta(days=1)).isoformat())])
+    assert [e["url"] for e in load_feed(path)] == ["https://x/9", "https://x/2", "https://x/1"]
+
+
+def test_rebuild_publishes_with_token(github, monkeypatch, tmp_path):
+    """With GITHUB_TOKEN the backfill is committed, sorted newest first."""
+    from monitor.feed import rebuild_feed
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    github["remote"] = []
+    rebuild_feed({"feed": {"enabled": True, "github_repo": "o/r"}},
+                 [(_job(1), (NOW_DT - timedelta(days=3)).isoformat()), (_job(2), (NOW_DT - timedelta(days=1)).isoformat())])
+    (put,) = github["puts"]
+    assert [e["url"] for e in _decoded(put)] == ["https://x/2", "https://x/1"]
+
+
+def test_rebuild_disabled_feed_does_nothing(tmp_path):
+    """feed.enabled false: nothing written."""
+    from monitor.feed import rebuild_feed
+    assert rebuild_feed({"feed": {"enabled": False, "path": str(tmp_path / "j.json")}}, [(_job(1), NOW)]) == 0
+    assert not (tmp_path / "j.json").exists()

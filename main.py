@@ -10,6 +10,7 @@ Usage::
     python main.py --once --no-email
     python main.py --config path/to/config.yaml
     python main.py --metrics        # also serve GET /health on port 9091
+    python main.py --rebuild-feed   # backfill jobs.json from the database, then exit
 
 Environment overrides (handy in Docker / Fly.io, where there is no
 config.local.yaml):
@@ -34,9 +35,11 @@ from typing import Any
 
 import yaml
 
+from monitor.feed import rebuild_feed
 from monitor.health import DEFAULT_PORT, HealthState, start_health_server
 from monitor.scheduler import run_check, start_scheduler
 from notifier.email import EmailNotifier
+from storage.db import JobDatabase
 
 logger = logging.getLogger("internshipwatch")
 
@@ -215,6 +218,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--log-level", default=env_level if env_level in LOG_LEVELS else "INFO",
                         choices=LOG_LEVELS,
                         help="logging verbosity (default: $LOG_LEVEL or INFO)")
+    parser.add_argument("--rebuild-feed", action="store_true",
+                        help="rebuild the job feed (jobs.json) from jobs already in the database, "
+                             "publish it if GITHUB_TOKEN is set, and exit")
     parser.add_argument("--metrics", action="store_true",
                         help="serve GET /health (JSON) and /metrics on --metrics-port")
     parser.add_argument("--metrics-port", type=int, default=DEFAULT_PORT,
@@ -229,6 +235,18 @@ def main(argv: list[str] | None = None) -> int:
         level=args.log_level,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
+    if args.rebuild_feed:
+        try:
+            config = load_config(args.config)
+        except ConfigError as exc:
+            logger.error("%s", exc)
+            return 2
+        with JobDatabase(config["storage"]["db_path"]) as db:
+            recorded = db.get_jobs_with_first_seen()
+        count = rebuild_feed(config, recorded)
+        logger.info("Rebuild offered %d recorded job(s) to the feed", count)
+        return 0
+
     try:
         config = load_config(args.config)
         notifier = build_notifier(config, disabled=args.no_email)

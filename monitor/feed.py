@@ -4,7 +4,7 @@ After each check that finds (and delivers) new jobs, the scheduler calls
 :func:`update_feed`, which:
 
 1. Prepends the new jobs to the local feed file, drops entries older than
-   ``max_age_days`` (14), keeps at most ``max_entries`` (500, newest first)
+   ``max_age_days`` (21), keeps at most ``max_entries`` (500, newest first)
    and writes it atomically (temp file + rename).
 2. If a ``GITHUB_TOKEN`` is set and ``feed.github_repo`` is configured,
    publishes the same update to ``website/jobs.json`` on GitHub through the
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 TOKEN_ENV_VAR = "GITHUB_TOKEN"
 DEFAULT_MAX_ENTRIES = 500
-DEFAULT_MAX_AGE_DAYS = 14
+DEFAULT_MAX_AGE_DAYS = 21
 DEFAULT_REPO_PATH = "website/jobs.json"
 DEFAULT_BRANCH = "main"
 COMMIT_MESSAGE = "chore: update job feed"
@@ -184,6 +184,7 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                 current = parse_feed(base64.b64decode(body.get("content", "")).decode("utf-8"))
 
             merged = merge_feed(current, new_entries, max_entries, max_age_days)
+            merged.sort(key=lambda e: str(e.get("found_at", "")), reverse=True)
             if merged == current:
                 logger.debug("Job feed on GitHub already up to date")
                 return True
@@ -211,6 +212,50 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
             logger.warning("Could not publish job feed to GitHub: unexpected response (%s)", exc)
             return False
     return False
+
+
+def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]]) -> int:
+    """Rebuild the feed from already-recorded jobs (e.g. the database) and publish it.
+
+    Used once to backfill the feed with jobs that were alerted before the
+    feed existed. ``jobs_with_times`` are ``(job, first_seen)`` pairs; each
+    entry keeps its original ``first_seen`` as ``found_at``. The usual rules
+    apply (``max_age_days``, ``max_entries``), and entries already in the
+    feed are kept. Returns the number of entries offered to the feed.
+    """
+    feed_cfg = config.get("feed") or {}
+    if not feed_cfg.get("enabled", False):
+        logger.warning("feed.enabled is false; nothing to rebuild")
+        return 0
+    entries = []
+    for job, first_seen in jobs_with_times:
+        found = parse_found_at(first_seen)
+        if found is not None:
+            entries.append(job_to_entry(job, found.replace(microsecond=0).isoformat().replace("+00:00", "Z")))
+    entries.sort(key=lambda e: e["found_at"], reverse=True)
+    max_entries = int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES))
+    max_age_days = feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS)
+
+    path = feed_cfg.get("path")
+    if path:
+        try:
+            merged = merge_feed(load_feed(path), entries, max_entries, max_age_days)
+            merged.sort(key=lambda e: e["found_at"], reverse=True)
+            write_feed_atomic(path, merged)
+            logger.info("Job feed rebuilt: %s (%d entries)", path, len(merged))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not write job feed %s: %s", path, exc)
+
+    repo = feed_cfg.get("github_repo")
+    token = os.environ.get(TOKEN_ENV_VAR, "").strip()
+    if repo and token:
+        publish_to_github(entries, repo, token,
+                          path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
+                          branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
+                          max_entries=max_entries, max_age_days=max_age_days)
+    elif repo:
+        logger.info("GITHUB_TOKEN not set; rebuilt feed was not published to GitHub")
+    return len(entries)
 
 
 def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = None) -> None:
