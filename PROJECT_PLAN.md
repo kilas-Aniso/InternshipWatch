@@ -28,9 +28,7 @@ and publishes every open posting to the website.
 2. Check the worker: `flyctl status -a internshipwatch-worker` and
    `flyctl logs -a internshipwatch-worker`.
 3. Read the **Pending / open** list at the bottom of [TASKS.md](TASKS.md).
-4. **Not deployed yet:** "remove postings once they close" (commit `79feea8`)
-   is on GitHub but not running on Fly. Run `flyctl deploy --ha=false`.
-5. Check the Formspree inbox for new alert signups, then add them to the
+4. Check the Formspree inbox for new alert signups, then add them to the
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
 
