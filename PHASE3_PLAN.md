@@ -98,7 +98,7 @@ alert_log       (id bigint PK, user_id uuid FK → users, job_id text, sent_at t
 |---|---|
 | `scraper/greenhouse.py`, `lever.py`, `ashby.py`, `generic.py` | Used as-is by the worker |
 | `monitor/detector.py` | Used as-is, including to fill `user_companies.platform` when a URL is added |
-| `matches_keywords()` in `monitor/scheduler.py` | Already a pure function; move it into a shared module |
+| `matches_keywords()` in `monitor/filters.py` | Already a pure function in a shared module |
 | `fetch_all_companies()` (parallel fetcher) | Used as-is for the once-per-company fetch |
 | `make_fingerprint()` in `storage/db.py` | Same fingerprint rule, stored in `seen_jobs.fingerprint` |
 | `notifier/email.py` | Used as-is per user; swap the SMTP settings for Resend in production |

@@ -32,7 +32,9 @@ primary_region = "yyz"           # Toronto, closest to Canada
 
 # No [[services]] / [http_service]: nothing is exposed to the internet.
 
-# Fly restarts the machine if this check keeps failing.
+# Marks the machine critical while /health fails: 503 when no check has
+# finished for an hour (stuck worker). The worker's own watchdog then exits,
+# and the restart policy below starts it again.
 [checks]
   [checks.health]
     type = "http"
@@ -47,6 +49,12 @@ primary_region = "yyz"           # Toronto, closest to Canada
   port = 9091
   path = "/metrics"
 
+# Restart the worker whenever it exits (crash, or the watchdog's exit(1)).
+[[restart]]
+  policy = "always"
+
+# 512 MB: on 2026-12-02 the 256 MB machine (about 66 MB free after a check,
+# no swap) stalled for five hours, most likely from memory pressure.
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"

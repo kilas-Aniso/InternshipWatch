@@ -144,6 +144,7 @@ sources:
 schedule:
   interval_minutes: 20   # how often to check all companies
   run_on_start: true     # run one check immediately at startup
+  check_timeout_minutes: 10   # a check gives up on sources still running after this
 
 # Public job feed shown on the website (website/jobs.json): every OPEN posting.
 # Each check adds new jobs and removes postings their source no longer lists

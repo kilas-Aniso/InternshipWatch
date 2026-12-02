@@ -21,7 +21,7 @@ class Job:
     company: str
     location: str  # "" if unknown
     url: str  # absolute link to the posting
-    source: str  # "greenhouse" | "lever" | "ashby" | "workday" | "simplify" | "generic"
+    source: str  # "greenhouse" | "lever" | "ashby" | "workday" | "generic" | "simplify" | "community"
     # When the company published the posting (ISO 8601 UTC, "...Z"), if the
     # source says. Not part of equality/hashing: it doesn't identify a job.
     posted_at: str | None = field(default=None, compare=False)
@@ -55,6 +55,16 @@ def to_utc_iso(value: Any) -> str | None:
 
 class ScraperError(Exception):
     """Raised when a scraper fails because of a network or parse error."""
+
+
+class FetchFailed(list):
+    """An empty job list that marks a source as *failed* rather than empty.
+
+    Sources that swallow their errors (``scrape_company``, the feeds) return
+    this instead of a plain ``[]``. It compares equal to ``[]``, so callers
+    that only want jobs are unaffected, while the scheduler can tell "the
+    board answered and lists nothing" from "the board could not be reached".
+    """
 
 
 class BaseScraper(ABC):

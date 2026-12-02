@@ -6,10 +6,14 @@ when your laptop is off. The setup lives in `fly.toml` in the project root.
 
 What runs:
 
-- **One** small machine (shared-cpu-1x, 256 MB) running `python main.py --metrics`
+- **One** small machine (shared-cpu-1x, 512 MB) running `python main.py --metrics`
 - **A 1 GB volume** mounted at `/app/data` for the SQLite database
-- **A health check** on `/health` (port 9091, private): Fly restarts the
-  machine if the check keeps failing
+- **A health check** on `/health` (port 9091, private). It fails with 503
+  when no check has finished for an hour (the worker is stuck).
+- **A watchdog** inside the worker that exits in that same situation, and
+  a restart policy (`[[restart]] policy = "always"`) that starts it again.
+  Each check also has a 10-minute time limit
+  (`schedule.check_timeout_minutes`), so one hung connection can't stall it.
 - **Nothing public.** There's no web service and no public port.
 
 Run every command below from the project folder (`~/ai-project/internshipwatch`).
@@ -136,7 +140,8 @@ As of late 2026, Fly's pricing works like this (check
 
 - A shared-cpu-1x / 256 MB machine running all month is about **$2.19/month**
   in the cheapest regions. Toronto costs about 11% more, so roughly
-  **$2.45/month**.
+  **$2.45/month**. This worker uses **512 MB**, which costs roughly
+  $1.30/month more (check the pricing page).
 - The 1 GB volume adds **$0.15/month**.
 - New accounts are on a **free plan**. Without a credit card you get a small
   one-time credit (about $1). With a card on file you get **$5 of usage
@@ -145,9 +150,10 @@ As of late 2026, Fly's pricing works like this (check
   the time, so expect the monthly figure above. When scaled to 0 you pay
   only for storage.
 
-The worker itself is light: well under 256 MB of RAM and no public port.
-It only starts Chromium for Workday boards, which are switched off in
-`config.yaml`. If you switch them on, set `memory = "512mb"` in `fly.toml`.
+The worker has no public port. It ran on 256 MB until 2026-12-02, when the
+machine (about 66 MB free after a check, no swap) stalled for five hours,
+most likely from memory pressure. `fly.toml` now asks for 512 MB, which also
+leaves room for Chromium if you switch the Workday boards on.
 
 ## Removing it
 

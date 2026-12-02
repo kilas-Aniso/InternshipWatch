@@ -36,8 +36,10 @@ from typing import Any
 import yaml
 
 from monitor.feed import rebuild_feed
-from monitor.health import DEFAULT_PORT, HealthState, start_health_server
-from monitor.scheduler import collect_matching_jobs, run_check, start_scheduler
+from monitor.health import DEFAULT_PORT, HealthState, start_health_server, start_watchdog
+from monitor.scheduler import (
+    check_timeout_seconds, collect_matching_jobs, run_check, start_scheduler,
+)
 from notifier.email import EmailNotifier
 from storage.db import JobDatabase
 
@@ -51,6 +53,17 @@ ENV_EMAIL_SENDER = "INTERNSHIPWATCH_EMAIL_SENDER"
 ENV_EMAIL_RECIPIENTS = "INTERNSHIPWATCH_EMAIL_RECIPIENTS"
 ENV_DB_PATH = "INTERNSHIPWATCH_DB_PATH"
 ENV_FEED_PATH = "INTERNSHIPWATCH_FEED_PATH"
+
+
+def stale_after_seconds(config: dict[str, Any]) -> float:
+    """How long the scheduler may go without finishing a check before it counts as stuck.
+
+    Three check intervals, but never less than one interval plus the check's
+    time limit (so a slow but healthy check never trips it).
+    """
+    schedule = config.get("schedule") or {}
+    interval = max(1, int(schedule.get("interval_minutes", 60))) * 60
+    return max(3 * interval, interval + check_timeout_seconds(config) + 60)
 
 
 class ConfigError(Exception):
@@ -256,7 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("%s", exc)
         return 2
 
-    health = HealthState()
+    # Only the long-running scheduler can get stuck between checks.
+    health = HealthState(stale_after_seconds=None if args.once else stale_after_seconds(config))
     if args.metrics:
         try:
             start_health_server(health, port=args.metrics_port)
@@ -272,6 +286,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.once:
         record(run_check(config, notifier))
         return 0
+    # If no check finishes for too long (hung network, starved machine), exit
+    # so Fly restarts the worker instead of it sitting idle for hours.
+    start_watchdog(health)
     start_scheduler(config, notifier, on_complete=record)
     return 0
 

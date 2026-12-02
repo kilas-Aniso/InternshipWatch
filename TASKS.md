@@ -152,6 +152,16 @@
 [x] Rewrite PROJECT_PLAN.md as a current-state handbook ("Start here", sources status, production, rules, history) — Tech Lead — Done
 [x] Deploy the worker so closed postings are removed (Fly release v12, verified 2026-12-02) — User — Done
 
+## Worker outage fixes (2026-12-02: worker stalled 10:37–15:32 UTC)
+
+[x] Diagnose: worker stalled (SSL errors, late logs, SSH timeouts); one check hung for 3h and blocked the rest; likely memory pressure on 256 MB — Tech Lead — Done
+[x] Time limit per check (schedule.check_timeout_minutes, default 10); hung boards/feeds are abandoned as failed — Tech Lead — Done
+[x] Sources report answered vs failed (FetchFailed, CheckStatus); a board with no matches left closes its postings; a degraded check (>half failed) closes nothing — Backend Engineer — Done
+[x] /health returns 503 "stale" when no check finished for 3 intervals; watchdog exits so Fly restarts the worker — Backend Engineer — Done
+[x] fly.toml: 512 MB and [[restart]] policy = "always" — DevOps Engineer — Done
+[x] tests/unit/test_check_resilience.py (19 tests); live --once run OK; simulation on the live feed removes nothing (262 -> 262) — QA Engineer — Done
+[ ] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Open
+
 ## Pending / open (start here)
 
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
