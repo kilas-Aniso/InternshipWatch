@@ -56,7 +56,7 @@
 [x] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Done
 [x] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Done
 [ ] Install the service on this machine: sudo deploy/install.sh, add password, start — User — Status
-[ ] Add GitHub Actions CI workflow — DevOps Engineer — Status
+[x] Add GitHub Actions CI workflow — DevOps Engineer — Done
 [ ] Add more Canadian tech companies to config.yaml — Backend Engineer — Status
 [ ] Full test suite and live smoke test — QA Engineer — Status
 

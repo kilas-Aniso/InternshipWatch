@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            api/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          # API tests (tests/unit/test_api.py) need FastAPI + httpx; supabase isn't needed yet.
+          pip install fastapi pydantic httpx
+
+      # Offline tests only: anything marked @pytest.mark.integration (real
+      # network or a real browser) is excluded. No Playwright browser is installed.
+      - name: Run tests
+        run: |
+          python -m pytest tests/ -m "not integration" -v --junitxml=pytest-report.xml
+
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'EOF'
+          import os, xml.etree.ElementTree as ET
+          if not os.path.exists("pytest-report.xml"):
+              raise SystemExit("No test report produced")
+          root = ET.parse("pytest-report.xml").getroot()
+          suite = root if root.tag == "testsuite" else root.find("testsuite")
+          total = int(suite.get("tests", 0))
+          failures = int(suite.get("failures", 0)) + int(suite.get("errors", 0))
+          skipped = int(suite.get("skipped", 0))
+          passed = total - failures - skipped
+          status = "✅ All tests passed" if failures == 0 else f"❌ {failures} failed"
+          summary = (
+              f"## Test results\n\n{status}\n\n"
+              f"| Passed | Failed | Skipped | Total |\n|---|---|---|---|\n"
+              f"| {passed} | {failures} | {skipped} | {total} |\n"
+          )
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(summary)
+          EOF
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report
+          path: pytest-report.xml
