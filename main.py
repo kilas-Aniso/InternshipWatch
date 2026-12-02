@@ -37,7 +37,7 @@ import yaml
 
 from monitor.feed import rebuild_feed
 from monitor.health import DEFAULT_PORT, HealthState, start_health_server
-from monitor.scheduler import run_check, start_scheduler
+from monitor.scheduler import collect_matching_jobs, run_check, start_scheduler
 from notifier.email import EmailNotifier
 from storage.db import JobDatabase
 
@@ -243,7 +243,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         with JobDatabase(config["storage"]["db_path"]) as db:
             recorded = db.get_jobs_with_first_seen()
-        count = rebuild_feed(config, recorded)
+        # A fresh fetch supplies posting dates for the recorded jobs (matched by URL).
+        current = collect_matching_jobs(config)
+        count = rebuild_feed(config, recorded, current_jobs=current)
         logger.info("Rebuild offered %d recorded job(s) to the feed", count)
         return 0
 

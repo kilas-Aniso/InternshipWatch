@@ -78,14 +78,14 @@
             <th scope="col">Role</th>
             <th scope="col">Location</th>
             <th scope="col">Source</th>
-            <th scope="col" aria-sort="descending">Date Added</th>
+            <th scope="col" aria-sort="descending">Date Posted</th>
           </tr>
         </thead>
         <tbody id="opp-body"></tbody>
       </table>
       <p class="feed-empty" id="opp-empty" hidden></p>
 
-      <p class="opp-note">This list is updated automatically every 20 minutes. New postings are added as soon as the worker finds them.</p>
+      <p class="opp-note">This list is updated automatically every 20 minutes. New postings are added as soon as the worker finds them.<span id="opp-found-note" hidden> * Posting date not provided by the source; date found shown instead.</span></p>
     </div>
   </section>
 </main>
@@ -144,8 +144,14 @@
     var loc = el("td", "c-loc", job.location || "—");
     var src = el("td", "c-src"); src.appendChild(el("span", "job-badge", SOURCES[job.source] || job.source || "Job board"));
     var date = el("td", "c-date");
-    var time = el("time", "", DATE_FMT.format(new Date(job.foundMs)));
-    time.dateTime = new Date(job.foundMs).toISOString();
+    var time = el("time", "", DATE_FMT.format(new Date(job.dateMs)));
+    time.dateTime = new Date(job.dateMs).toISOString();
+    if (!job.posted) {
+      // The source didn't give a posting date: show when we found it, marked.
+      time.textContent += "*";
+      time.title = "Posting date not provided by this source; this is when InternshipWatch found it";
+      date.classList.add("is-found");
+    }
     date.appendChild(time);
     [company, role, loc, src, date].forEach(function (td) { tr.appendChild(td); });
     return tr;
@@ -166,11 +172,12 @@
 
   function render() {
     var shown = jobs.filter(matches).slice(0, MAX_ROWS);
-    status.textContent = "Showing " + shown.length + " internship" + (shown.length === 1 ? "" : "s") + " from the last 3 weeks";
+    status.textContent = "Showing " + shown.length + " internship" + (shown.length === 1 ? "" : "s") + " posted in the last 3 weeks";
     if (!shown.length) { showEmpty("No internships match these filters right now."); return; }
     var frag = document.createDocumentFragment();
     shown.forEach(function (job) { frag.appendChild(row(job)); });
     body.replaceChildren(frag);
+    document.getElementById("opp-found-note").hidden = shown.every(function (job) { return job.posted; });
     empty.hidden = true;
     table.hidden = false;
   }
@@ -207,18 +214,22 @@
       jobs = (Array.isArray(data) ? data : []).map(function (j) {
         if (!j || typeof j.title !== "string" || typeof j.company !== "string" ||
             typeof j.url !== "string" || !/^https?:\/\//i.test(j.url)) return null;
+        // Filter and sort by when the company posted it; fall back to when we found it.
+        var postedMs = Date.parse(j.posted_at);
         var foundMs = Date.parse(j.found_at);
-        if (isNaN(foundMs) || foundMs < cutoff) return null;
+        var posted = !isNaN(postedMs);
+        var dateMs = posted ? postedMs : foundMs;
+        if (isNaN(dateMs) || dateMs < cutoff) return null;
         var loc = typeof j.location === "string" ? j.location : "";
         return {
           title: j.title, company: j.company, url: j.url, location: loc,
           source: typeof j.source === "string" ? j.source : "",
-          foundMs: foundMs,
+          dateMs: dateMs, posted: posted,
           isCanada: CANADA.test(loc) || PROVINCE.test(loc),
           isRemote: REMOTE.test(loc)
         };
       }).filter(Boolean);
-      jobs.sort(function (a, b) { return b.foundMs - a.foundMs; });
+      jobs.sort(function (a, b) { return b.dateMs - a.dateMs; });
       if (!jobs.length) throw new Error("empty");
       filtersEl.hidden = false;
       updateCounts();

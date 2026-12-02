@@ -21,13 +21,14 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 import requests
 from bs4 import BeautifulSoup
 
 from monitor.filters import DEFAULT_LOCATION_ALLOW, DEFAULT_LOCATION_BLOCK, matches_keywords, matches_location
-from scraper.base import USER_AGENT, Job, ScraperError
+from scraper.base import USER_AGENT, Job, ScraperError, to_utc_iso
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,26 @@ DEFAULT_SIMPLIFY_URL = (
 SOURCE = "simplify"
 _CONTINUATION = "↳"
 _CLOSED = "🔒"
+_AGE_RE = re.compile(r"^\s*(\d+)\s*(h|d|w|mo|y)\s*$", re.IGNORECASE)
+_AGE_DAYS = {"d": 1, "w": 7, "mo": 30, "y": 365}
+
+
+def age_to_posted_at(age: str, now: datetime | None = None) -> str | None:
+    """Convert a SimplifyJobs "Age" cell ("0d", "5d", "2w", "1mo") to a posting date.
+
+    The README only gives whole days (months for older rows), so the result is
+    noon UTC on that day: stable across checks on the same day, and the same
+    calendar date in every Canadian time zone. Unknown formats give None.
+    """
+    match = _AGE_RE.match(age or "")
+    if not match:
+        return None
+    amount, unit = int(match.group(1)), match.group(2).lower()
+    now = now or datetime.now(timezone.utc)
+    if unit == "h":
+        return to_utc_iso(now - timedelta(hours=amount))
+    day = (now - timedelta(days=amount * _AGE_DAYS[unit])).date()
+    return to_utc_iso(min(datetime(day.year, day.month, day.day, 12, tzinfo=timezone.utc), now))
 
 
 def _slug(text: str) -> str:
@@ -61,11 +82,12 @@ def _cell_locations(cell: Any) -> str:
     return "; ".join(places)
 
 
-def parse_simplify_readme(text: str) -> list[Job]:
+def parse_simplify_readme(text: str, now: datetime | None = None) -> list[Job]:
     """Parse every open posting from a SimplifyJobs README.
 
     Rows marked closed (🔒), rows without a title or apply link, and header
-    rows are skipped. "↳" rows inherit the company from the row above.
+    rows are skipped. "↳" rows inherit the company from the row above. The
+    fifth column ("Age") becomes ``posted_at`` (see :func:`age_to_posted_at`).
     """
     soup = BeautifulSoup(text, "html.parser")
     jobs: list[Job] = []
@@ -96,6 +118,7 @@ def parse_simplify_readme(text: str) -> list[Job]:
                     location=_cell_locations(cells[2]),
                     url=link["href"],
                     source=SOURCE,
+                    posted_at=age_to_posted_at(cells[4].get_text(strip=True), now) if len(cells) > 4 else None,
                 )
             )
     return jobs

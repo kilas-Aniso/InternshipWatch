@@ -181,20 +181,13 @@ def fetch_simplify(
     return kept
 
 
-def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
-    """Run one full monitoring pass and return the newly discovered jobs.
+def collect_matching_jobs(config: dict[str, Any]) -> list[Job]:
+    """Fetch every source and return the postings that pass all filters, deduplicated.
 
-    Args:
-        config: The parsed configuration (see ``config.yaml``).
-        notifier: Used to email new jobs; ``None`` disables alerts.
-
-    Returns:
-        The jobs that matched the keywords and location rules and were not
-        in the database yet.
+    This is the read-only half of a check: nothing is stored or emailed.
     """
     keywords = config.get("keywords") or []
     timeout = int(config.get("request_timeout", 15))
-    db_path = config["storage"]["db_path"]
 
     companies = [c for c in config.get("companies") or [] if c.get("enabled", True) is not False]
     skipped = len(config.get("companies") or []) - len(companies)
@@ -237,14 +230,33 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
         if fp is not None:
             seen_fps.add(fp)
         unique.append(job)
+    return unique
+
+
+def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
+    """Run one full monitoring pass and return the newly discovered jobs.
+
+    Args:
+        config: The parsed configuration (see ``config.yaml``).
+        notifier: Used to email new jobs; ``None`` disables alerts.
+
+    Returns:
+        The jobs that matched the keywords and location rules and were not
+        in the database yet.
+    """
+    db_path = config["storage"]["db_path"]
+    unique = collect_matching_jobs(config)
+    matching_count = len(unique)
 
     # A fresh connection per use: APScheduler executes jobs in worker
     # threads, and sqlite3 connections cannot be shared across threads.
     with JobDatabase(db_path) as db:
         new_jobs = [j for j in unique if not db.job_exists(j)]
 
-    logger.info("Check complete: %d matching, %d new", len(matching), len(new_jobs))
+    logger.info("Check complete: %d matching, %d new", matching_count, len(new_jobs))
     if not new_jobs:
+        # Still let the feed pick up posting dates for entries that lack one.
+        update_feed(config, [], current_jobs=unique)
         return []
     for job in new_jobs:
         logger.info("NEW: %s | %s | %s", job.company, job.title, job.url)
@@ -262,7 +274,7 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
         db.filter_new_jobs(new_jobs)
 
     # Public feed for the website (website/jobs.json); never raises.
-    update_feed(config, new_jobs)
+    update_feed(config, new_jobs, current_jobs=unique)
     return new_jobs
 
 

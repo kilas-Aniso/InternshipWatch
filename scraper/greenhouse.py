@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from scraper.base import BaseScraper, Job, ScraperError
+from scraper.base import BaseScraper, Job, ScraperError, to_utc_iso
 
 API_URL = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
 
@@ -61,6 +61,8 @@ class GreenhouseScraper(BaseScraper):
                     location=loc_name.strip() if isinstance(loc_name, str) else "",
                     url=link,
                     source=self.source,
+                    # first_published = when the posting went live (updated_at changes on edits).
+                    posted_at=to_utc_iso(item.get("first_published")),
                 )
             )
         return jobs
