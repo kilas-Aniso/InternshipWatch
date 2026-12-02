@@ -21,7 +21,11 @@ WORKDIR /app
 
 # Dependencies first so code changes don't reinstall them.
 COPY requirements.txt .
-RUN pip install -r requirements.txt \
+# libatomic1: needed by Playwright's bundled Node driver before it can
+# install anything else (missing from the slim image).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && pip install -r requirements.txt \
  # Chromium for the Workday scraper, plus its system libraries (apt).
  # Workday boards currently answer with a bot check, but the scraper stays available.
  && python -m playwright install --with-deps chromium \
