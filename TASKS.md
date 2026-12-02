@@ -73,3 +73,5 @@
 [x] Env overrides for containers (INTERNSHIPWATCH_EMAIL_SENDER/RECIPIENTS, INTERNSHIPWATCH_DB_PATH, LOG_LEVEL) — Backend Engineer — Done
 [x] Containerize the worker (Dockerfile, docker-compose.yml, .env.example, deploy/docker-README.md) — DevOps Engineer — Done
 [x] CI job: build the Docker image, check no secrets in it, run tests + Chromium + /health inside it — DevOps Engineer — Done
+[x] Fly.io deployment config (fly.toml with volume, health check, metrics; deploy/flyio-README.md) — DevOps Engineer — Done
+[ ] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Status
