@@ -150,10 +150,10 @@
 [x] Opportunities/homepage: no 3-week cutoff; "Posted: Any time | Last 7 days" filter; footer says closed postings are removed — Frontend — Done
 [x] QA live site + every source: all 12 enabled boards and both feeds respond; 262 open internships, no JS/HTTP errors; sampled apply links resolve — QA Engineer — Done
 [x] Rewrite PROJECT_PLAN.md as a current-state handbook ("Start here", sources status, production, rules, history) — Tech Lead — Done
+[x] Deploy the worker so closed postings are removed (Fly release v12, verified 2026-12-02) — User — Done
 
 ## Pending / open (start here)
 
-[ ] Deploy the worker so closed postings start being removed (flyctl deploy --ha=false) — User — Not deployed yet
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
 [ ] Find more Canadian company boards: Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco and Khan Academy list 0 Canada/remote internships right now — Backend Engineer — Open
 [ ] Lever has no enabled company (Superhuman disabled), so the Lever filter is always 0: add a Lever board or hide the pill — Backend Engineer — Open
