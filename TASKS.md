@@ -27,6 +27,7 @@
 [x] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Done
 [ ] Fix Shopify and Superhuman sources (both 404: not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
+[ ] Decide fingerprint policy for same-title postings (location variants, yearly reposts are suppressed) — Product Manager — Status
 
 ## Phase 3 foundations
 
@@ -34,4 +35,13 @@
 [x] Create FastAPI skeleton (api/) — Backend Engineer — Done
 [x] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Done
 [ ] Replace Formspree placeholder ID in website/index.html with the real form ID — Frontend Developer — Status
-[ ] Update project documentation for Phase 3 — DevOps Engineer — Status
+[ ] Align landing-page claims with the product (100+ companies, 10 min interval, Shopify support, 90% stat) — Product Manager — Status
+[x] Update project documentation for Phase 3 — DevOps Engineer — Done
+
+## Phase 3 milestones (upcoming — see PHASE3_PLAN.md)
+
+[ ] Milestone 1: FastAPI backend with /auth (Supabase), /companies CRUD, /keywords CRUD — Backend Engineer — Status
+[ ] Milestone 2: Next.js dashboard (sign up, add companies, add keywords, view recent matches) — Frontend Developer — Status
+[ ] Milestone 3: Worker process (read all user configs from DB, run scrapers, email alerts per user) — Backend Engineer — Status
+[ ] Milestone 4: Deploy backend + worker on Railway, frontend on Vercel — DevOps Engineer — Status
+[ ] Milestone 5: Point internshipwatch.io at Vercel — DevOps Engineer — Status

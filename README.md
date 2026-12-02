@@ -5,9 +5,20 @@ and emails you when one appears. It reads the real job listings rather than
 diffing raw HTML, so you are only alerted about postings it has never seen
 before.
 
+## Project status
+
+| Phase | Status |
+|---|---|
+| **Phase 1: local tool** | ✅ **Complete and working.** Run it on your own machine with a config file. Live-tested against Greenhouse, Lever and Ashby boards. |
+| **Phase 3: hosted SaaS** | 🚧 **In progress.** Sign up on the website, manage companies and keywords in a dashboard, and we run it for you. The FastAPI skeleton is in [`api/`](api/README.md), and the landing page is in [`website/`](website/index.html). |
+
+See **[PHASE3_PLAN.md](PHASE3_PLAN.md)** for the full roadmap: architecture,
+database schema, milestones and costs.
+
 ## How it works
 
-On every check, InternshipWatch does the following for each company in `config.yaml`:
+On every check, InternshipWatch fetches all companies in `config.yaml` **in
+parallel** (up to 8 at a time), then does the following for each one:
 
 1. **Picks a scraper from the URL's hostname.**
    - `*.greenhouse.io`: reads the public Greenhouse JSON API
@@ -15,6 +26,8 @@ On every check, InternshipWatch does the following for each company in `config.y
    - `*.lever.co`: reads the public Lever postings API
      (`https://api.lever.co/v0/postings/<company>?mode=json`, or
      `api.eu.lever.co` for EU boards).
+   - `*.ashbyhq.com` / `*.ashby.com`: reads the public Ashby posting API
+     (`https://api.ashbyhq.com/posting-api/job-board/<org>`).
    - Anything else: a generic HTML scraper (BeautifulSoup) that looks for
      links that seem to be job postings.
 2. **Filters by keyword.** A job is kept only if its title contains one of
@@ -22,11 +35,14 @@ On every check, InternshipWatch does the following for each company in `config.y
    accepts a plural "s", so `intern` matches "Software Intern" and "Interns"
    but not "Internal Audit Manager".
 3. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
-   database keyed on `(source, company, job_id)`. Only jobs not already in
-   the database count as new.
+   database. A job is not new if either its key `(source, company, job_id)`
+   or its **fingerprint** is already stored. The fingerprint is the company
+   plus the title, lowercased with punctuation removed, so the same posting
+   seen through two sources alerts only once.
 4. **Sends one email alert** listing every new job, grouped by company, with
    title, location (when known) and link. It uses SMTP with STARTTLS (Gmail
-   by default).
+   by default). Jobs are recorded only after the email is sent, so a failed
+   send is retried on the next check.
 
 If one company's page fails (network error, bad URL, parse failure), the
 error is logged and the remaining companies are still checked.
@@ -73,6 +89,22 @@ companies:
 
 The company name is part of the dedup key. If you rename a company, all of
 its current postings will be treated as new again.
+
+### Companies in the default config
+
+| Company | Platform | Status |
+|---|---|---|
+| Stripe | Greenhouse | ✅ Working |
+| Khan Academy | Greenhouse | ✅ Working |
+| StackAdapt | Greenhouse | ✅ Working |
+| Mercury | Greenhouse | ✅ Working |
+| Cohere | Ashby | ✅ Working |
+| Harvey | Ashby | ✅ Working |
+| Shopify | Own careers site | ⚠️ Not supported yet (logged as an error) |
+| Superhuman | Own careers site | ⚠️ Not supported yet (logged as an error) |
+
+Any other company whose board is on Greenhouse, Lever or Ashby works the
+same way. Add its board URL.
 
 ### `keywords`
 
@@ -202,6 +234,14 @@ unrecorded and is retried on the next check.
 Only the first path segment is used, so a link to a single posting under
 the company still works.
 
+### Ashby (any `*.ashbyhq.com` or `*.ashby.com` host)
+
+- `https://jobs.ashbyhq.com/<org>`
+- `https://api.ashbyhq.com/posting-api/job-board/<org>`
+
+Extra path segments, such as a link to a single posting, are ignored. Unlisted
+postings are skipped, and job IDs are stored as `ashby:<org>:<id>`.
+
 ### Generic fallback (everything else)
 
 The generic scraper downloads the page once and collects `<a>` links that
@@ -222,8 +262,8 @@ Limitations:
 - The posting URL is the job ID. If a site changes its URLs, those jobs
   will be reported again.
 
-If a company's careers page is actually hosted on Greenhouse or Lever, use
-that board URL instead. It is much more reliable.
+If a company's careers page is actually hosted on Greenhouse, Lever or Ashby,
+use that board URL instead. It is much more reliable.
 
 ## Running tests
 
@@ -233,6 +273,10 @@ With the virtual environment active, run this from the project root:
 python -m pytest
 ```
 
+The API tests in `tests/unit/test_api.py` run only if the API dependencies
+are installed (`pip install -r api/requirements.txt`). Otherwise they are
+skipped.
+
 ## Project structure
 
 ```
@@ -241,20 +285,24 @@ internshipwatch/
 ├── config.yaml          # all settings
 ├── requirements.txt
 ├── PROJECT_PLAN.md      # architecture and interface contract
+├── PHASE3_PLAN.md       # hosted SaaS roadmap
 ├── TASKS.md
 ├── scraper/
 │   ├── base.py          # Job dataclass, BaseScraper, ScraperError
 │   ├── greenhouse.py    # Greenhouse JSON API
 │   ├── lever.py         # Lever JSON API
+│   ├── ashby.py         # Ashby posting API
 │   └── generic.py       # heuristic HTML fallback
 ├── monitor/
 │   ├── detector.py      # URL -> platform -> scraper
-│   └── scheduler.py     # keyword filter, check loop, APScheduler
+│   └── scheduler.py     # parallel fetch, keyword filter, check loop, APScheduler
 ├── storage/
-│   └── db.py            # SQLite storage and deduplication
+│   └── db.py            # SQLite storage, dedup key + fingerprint
 ├── notifier/
 │   └── email.py         # SMTP email alerts
-└── tests/
+├── api/                 # Phase 3 FastAPI backend (skeleton)
+├── website/             # landing page (single HTML file)
+└── tests/               # pytest suite (tests/unit/ for newer modules)
 ```
 
 ## License
