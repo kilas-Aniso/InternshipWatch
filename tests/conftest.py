@@ -38,21 +38,26 @@ class FakeResponse:
         return self._json_data
 
 
+_DEFAULT = object()
+
+
 @pytest.fixture
 def make_job() -> Callable[..., Job]:
     """Return a factory that builds ``Job`` objects with sensible defaults."""
 
     def _make(
         job_id: str = "1",
-        title: str = "Software Engineering Intern",
+        title: Any = _DEFAULT,
         company: str = "Acme",
         location: str = "Remote",
         url: str | None = None,
         source: str = "greenhouse",
     ) -> Job:
+        # Default titles include the job_id so distinct jobs also have distinct
+        # (company, title) fingerprints unless a test deliberately shares a title.
         return Job(
             job_id=job_id,
-            title=title,
+            title=f"Software Engineering Intern {job_id}" if title is _DEFAULT else title,
             company=company,
             location=location,
             url=url if url is not None else f"https://example.com/jobs/{job_id}",
