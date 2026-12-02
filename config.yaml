@@ -89,6 +89,15 @@ locations:
     - los angeles
   keep_unmatched: false
 
+# Extra data sources that cover many companies at once.
+sources:
+  # SimplifyJobs: crowd-maintained internship list on GitHub. Postings pass the
+  # same keyword and location filters; companies listed under `companies:`
+  # (and enabled) are skipped here, since their own board is checked directly.
+  simplify: true
+  simplify_url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md"
+  # New-grad roles instead/as well: SimplifyJobs/New-Grad-Positions/dev/README.md
+
 schedule:
   interval_minutes: 60   # how often to check all companies
   run_on_start: true     # run one check immediately at startup

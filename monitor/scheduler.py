@@ -31,6 +31,7 @@ from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
 )
 from notifier.email import EmailNotifier
 from scraper.base import Job, ScraperError
+from scraper.simplify import DEFAULT_SIMPLIFY_URL, fetch_simplify_jobs
 from storage.db import JobDatabase, make_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -131,6 +132,48 @@ def apply_location_filter(jobs: list[Job], rules: dict[str, Any] | None) -> list
     return kept
 
 
+def _name_key(name: str) -> str:
+    """Normalise a company name for comparison ("Stripe, Inc." -> "stripeinc")."""
+    return "".join(ch for ch in str(name).lower() if ch.isalnum())
+
+
+def fetch_simplify(
+    config: dict[str, Any], watched: Iterable[str], timeout: int
+) -> list[Job]:
+    """Fetch the SimplifyJobs feed if ``sources.simplify`` is enabled.
+
+    Postings from companies already watched directly (``watched`` names) are
+    dropped: their own board is the better source, and the two describe the
+    same job differently, so they'd double-alert. Errors are logged and an
+    empty list is returned, so the feed can never break a check.
+    """
+    sources = config.get("sources") or {}
+    if not sources.get("simplify"):
+        return []
+    url = sources.get("simplify_url") or DEFAULT_SIMPLIFY_URL
+    try:
+        jobs = fetch_simplify_jobs(
+            url,
+            timeout=timeout,
+            keywords=config.get("keywords") or [],
+            location_rules=config.get("locations"),
+        )
+    except ScraperError as exc:
+        logger.error("%s", exc)
+        return []
+    except Exception:  # noqa: BLE001 - the feed must never break a check
+        logger.exception("Unexpected error while fetching SimplifyJobs")
+        return []
+    watched_keys = {_name_key(n) for n in watched}
+    kept = [j for j in jobs if _name_key(j.company) not in watched_keys]
+    if len(kept) != len(jobs):
+        logger.info(
+            "SimplifyJobs: dropped %d posting(s) from companies already watched directly",
+            len(jobs) - len(kept),
+        )
+    return kept
+
+
 def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
     """Run one full monitoring pass and return the newly discovered jobs.
 
@@ -150,7 +193,14 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     skipped = len(config.get("companies") or []) - len(companies)
     if skipped:
         logger.debug("Skipping %d company(ies) with enabled: false", skipped)
-    results = fetch_all_companies(companies, timeout, keywords=keywords)
+    watched = [c.get("name") or c.get("url", "") for c in companies]
+    # The SimplifyJobs feed downloads alongside the per-company fetches.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="simplify") as feed_pool:
+        simplify_future = feed_pool.submit(fetch_simplify, config, watched, timeout)
+        results = fetch_all_companies(companies, timeout, keywords=keywords)
+        simplify_jobs = simplify_future.result()
+    if simplify_jobs:
+        results.append(("SimplifyJobs", simplify_jobs))
 
     # Keyword matching and all database work happen here, after every
     # worker has finished: worker threads only do HTTP and never touch SQLite.

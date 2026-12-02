@@ -53,7 +53,7 @@
 [x] Add Playwright Workday scraper (scraper/workday.py, detector, tests) — Backend Engineer — Done
 [x] Move personal settings to git-ignored config.local.yaml; add per-company enabled flag — Backend Engineer — Done
 [ ] Workday boards (RBC, TD, Scotiabank, BMO) answer with a Cloudflare bot check; find a sanctioned data source — Product Manager — Status
-[ ] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Status
+[x] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Done
 [ ] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Status
 [ ] Add GitHub Actions CI workflow — DevOps Engineer — Status
 [ ] Add more Canadian tech companies to config.yaml — Backend Engineer — Status
