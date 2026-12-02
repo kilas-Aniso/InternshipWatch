@@ -69,3 +69,37 @@ jobs:
         with:
           name: pytest-report
           path: pytest-report.xml
+
+  docker:
+    name: Docker image builds and runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t internshipwatch-worker:ci .
+
+      - name: No secrets or personal files in the image
+        run: |
+          for f in .env config.local.yaml internshipwatch.db; do
+            if docker run --rm internshipwatch-worker:ci test -e "/app/$f"; then
+              echo "::error::/app/$f must not be in the image"; exit 1
+            fi
+          done
+          echo "OK: no .env, config.local.yaml or database in the image"
+
+      - name: Tests pass inside the image
+        run: docker run --rm internshipwatch-worker:ci python -m pytest -q -m "not integration" -p no:cacheprovider
+
+      - name: Chromium is installed for Playwright
+        run: docker run --rm internshipwatch-worker:ci python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); b = p.chromium.launch(); print('Chromium', b.version); b.close(); p.stop()"
+
+      - name: Health endpoint answers
+        run: |
+          docker run -d --name hw -p 9091:9091 internshipwatch-worker:ci python -c "
+          import time
+          from monitor.health import HealthState, start_health_server
+          s = HealthState(); s.record(0); start_health_server(s); time.sleep(60)"
+          for i in $(seq 1 20); do curl -fsS localhost:9091/health && exit 0; sleep 1; done
+          docker logs hw; exit 1

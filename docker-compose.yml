@@ -1,0 +1,35 @@
+# InternshipWatch worker. See deploy/docker-README.md.
+#
+#   cp .env.example .env   # then fill in your values
+#   docker compose up -d --build
+#   docker compose logs -f worker
+
+services:
+  worker:
+    build: .
+    image: internshipwatch-worker
+    container_name: internshipwatch-worker
+    # Email password, sender and recipients come from .env (git-ignored).
+    env_file: .env
+    environment:
+      INTERNSHIPWATCH_DB_PATH: /app/data/internshipwatch.db
+    # --metrics serves GET /health on 9091 for the healthcheck below.
+    command: ["python", "main.py", "--metrics"]
+    volumes:
+      # The SQLite database persists here on the host across restarts/rebuilds.
+      - ./data:/app/data
+    ports:
+      # Health endpoint, reachable only from this machine.
+      - "127.0.0.1:9091:9091"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9091/health', timeout=3)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

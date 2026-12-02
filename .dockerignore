@@ -1,0 +1,31 @@
+# Secrets and personal settings: never in the image
+.env
+.env.*
+!.env.example
+config.local.yaml
+
+# Local data
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Not needed to run the worker
+.git/
+.github/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+website/
+deploy/
+api/
+*.md
+!README.md
+.vscode/
+.idea/
+.DS_Store

@@ -71,3 +71,5 @@
 [ ] Enable GitHub Pages: Settings → Pages → Source: GitHub Actions — User — Status
 [x] Add --metrics health endpoint (GET /health JSON, GET /metrics Prometheus, port 9091) — Backend Engineer — Done
 [x] Env overrides for containers (INTERNSHIPWATCH_EMAIL_SENDER/RECIPIENTS, INTERNSHIPWATCH_DB_PATH, LOG_LEVEL) — Backend Engineer — Done
+[x] Containerize the worker (Dockerfile, docker-compose.yml, .env.example, deploy/docker-README.md) — DevOps Engineer — Done
+[x] CI job: build the Docker image, check no secrets in it, run tests + Chromium + /health inside it — DevOps Engineer — Done
