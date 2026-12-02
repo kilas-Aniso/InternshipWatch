@@ -34,6 +34,7 @@ from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     LOCATION_SKIP_BLOCKED,
     LOCATION_SKIP_UNMATCHED,
     check_location,
+    is_past_term,
     matches_keywords,
     matches_location,
 )
@@ -371,6 +372,12 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
         "Fetched %d listings from %d source(s); %d passed the keyword filter",
         sum(len(jobs) for _name, jobs in results), len(results), len(keyword_matches),
     )
+    # Titles that name only terms that have already started ("Winter 2026").
+    current = [j for j in keyword_matches if not is_past_term(j.title)]
+    if len(current) != len(keyword_matches):
+        logger.info("Skipped %d posting(s) for terms that have already started",
+                    len(keyword_matches) - len(current))
+    keyword_matches = current
 
     # Location filter, applied after keyword matching.
     matching = apply_location_filter(keyword_matches, config.get("locations"))

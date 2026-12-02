@@ -2,14 +2,15 @@
 :root {
   --bg: #080B1A;
   --bg-alt: #0D1120;
-  --accent: #5B6BF8;
-  --accent-hover: #6E7CFA;
+  /* Contrast (WCAG AA): white on accent 5.05:1, dim on every background >= 4.8:1. */
+  --accent: #4F5FEA;
+  --accent-hover: #4253DB;
   --lavender: #A5AFFF;
   --surface: #121631;
   --border: #262C52;
   --text: #EEF0FF;
   --muted: #9CA3C9;
-  --dim: #6B7199;
+  --dim: #7C83AB;
   --green: #34D399;
   --error: #F87171;
   --radius: 12px;
@@ -30,6 +31,7 @@ svg { display: block; flex-shrink: 0; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--lavender); outline-offset: 3px; border-radius: 6px; }
 .skip { position: absolute; left: -9999px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip:focus { left: 16px; top: 12px; background: var(--surface); padding: 8px 14px; border-radius: 8px; z-index: 10; }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
 
@@ -39,20 +41,20 @@ svg { display: block; flex-shrink: 0; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-sm { padding: 8px 16px; font-size: 14px; }
 .btn[disabled] { opacity: .7; cursor: progress; }
-.text-link { color: var(--lavender); font-weight: 600; text-decoration: none; }
+.text-link { display: inline-block; padding: 2px 0; color: var(--lavender); font-weight: 600; text-decoration: none; }
 .text-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---------- Nav ---------- */
 header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--border); }
 nav { display: flex; align-items: center; gap: 12px; height: var(--nav-h); }
-.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 19px var(--head); letter-spacing: -0.01em; }
+.logo { display: flex; align-items: center; gap: 10px; min-height: 32px; text-decoration: none; font: 700 19px var(--head); letter-spacing: -0.01em; }
 .nav-links { margin: 0 0 0 auto; padding: 0; list-style: none; display: flex; align-items: center; gap: 6px; }
 .nav-link { display: inline-block; padding: 8px 12px; border-radius: 8px; color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: none; }
 .nav-link:hover, .nav-link[aria-current="page"] { color: var(--text); }
 
 /* ---------- Home: hero ---------- */
 .hero { padding: 88px 0 56px; }
-.hero h1 { font-size: clamp(34px, 5.6vw, 60px); font-weight: 700; max-width: 820px; }
+.hero h1 { font-size: clamp(34px, 5.6vw, 60px); font-weight: 700; max-width: 820px; text-wrap: balance; }
 .hero h1 .hl { color: var(--lavender); }
 .hero-sub { color: var(--muted); font-size: clamp(17px, 2vw, 19px); max-width: 640px; margin-top: 20px; }
 .hero-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 32px; }
@@ -78,7 +80,7 @@ nav { display: flex; align-items: center; gap: 12px; height: var(--nav-h); }
 
 /* ---------- Opportunities ---------- */
 .page-head { padding: 48px 0 0; }
-.page-head h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 700; }
+.page-head h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 700; text-wrap: balance; }
 .page-meta { color: var(--muted); margin-top: 8px; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin: 24px 0 16px; }
 .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -104,27 +106,39 @@ nav { display: flex; align-items: center; gap: 12px; height: var(--nav-h); }
 .jobs tbody tr:last-child td:first-child { border-bottom-left-radius: var(--radius); }
 .jobs tbody tr:last-child td:last-child { border-bottom-right-radius: var(--radius); }
 .c-company { font-weight: 700; font-family: var(--head); }
-.c-role a { text-decoration: none; }
+.c-role a { display: inline-block; padding: 1px 0; text-decoration: none; }
 .c-role a:hover, .c-role a:focus-visible { color: var(--lavender); text-decoration: underline; text-underline-offset: 3px; }
 .c-loc, .c-date { color: var(--muted); font-size: 14px; }
 .c-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .c-date.is-found { color: var(--dim); }
 .c-apply { white-space: nowrap; }
-.c-apply a { color: var(--lavender); font-weight: 600; font-size: 14px; text-decoration: none; }
+.c-apply a { display: inline-block; min-height: 24px; padding: 2px 0; color: var(--lavender); font-weight: 600; font-size: 14px; text-decoration: none; }
 .c-apply a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Footer ---------- */
 footer { border-top: 1px solid var(--border); padding: 28px 0 40px; }
 .foot { color: var(--muted); font-size: 14px; }
-.foot a { color: var(--lavender); text-decoration: none; font-weight: 600; }
+.foot a { display: inline-block; padding: 2px 0; color: var(--lavender); text-decoration: none; font-weight: 600; }
 .foot a:hover { text-decoration: underline; }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 760px) {
-  /* The table scrolls sideways inside its frame; the page itself never does. */
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .jobs { min-width: 640px; }
-  .jobs th { position: static; }
+  /* Each posting becomes a card: company + date, role, location, Apply.
+     Every field stays visible; nothing scrolls sideways. Roles in the HTML
+     keep the table semantics for screen readers. */
+  .table-wrap { overflow: hidden; }
+  .jobs, .jobs tbody { display: block; }
+  .jobs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .jobs tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "company date" "role role" "loc loc" "apply apply"; gap: 2px 12px; padding: 12px 16px; }
+  .jobs tbody tr:nth-child(odd) { background: var(--bg); }
+  .jobs tbody tr:nth-child(even) { background: var(--bg-alt); }
+  .jobs tbody tr + tr { border-top: 1px solid var(--border); }
+  .jobs td, .jobs tbody tr:nth-child(n) td { padding: 0; background: none; border-radius: 0; }
+  .c-company { grid-area: company; }
+  .c-date { grid-area: date; text-align: right; }
+  .c-role { grid-area: role; }
+  .c-loc { grid-area: loc; }
+  .c-apply { grid-area: apply; margin-top: 4px; }
   .hero { padding: 56px 0 40px; }
   .signup { padding: 32px 22px; }
 }
@@ -133,9 +147,25 @@ footer { border-top: 1px solid var(--border); padding: 28px 0 40px; }
   .signup-form { flex-direction: column; }
   .logo { font-size: 17px; }
 }
-@media (max-width: 400px) {
+@media (max-width: 420px) {
+  .hide-sm { display: none; }
+}
+@media (max-width: 360px) {
   .logo-text { display: none; }
 }
+@media (max-width: 400px) {
+  /* Keep the name visible on small phones; tighten the nav instead. */
+  .logo { font-size: 15px; gap: 6px; }
+  .logo svg { width: 22px; height: 22px; }
+  .nav-links { gap: 2px; }
+  .nav-link { padding: 8px 6px; font-size: 14px; }
+  .btn-sm { padding: 8px 10px; font-size: 13px; }
+}
+/* 404 page */
+.notfound { padding: 96px 0 120px; }
+.notfound h1 { font-size: clamp(30px, 5vw, 44px); }
+.notfound p { color: var(--muted); margin-top: 14px; max-width: 520px; }
+.notfound .hero-cta { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 20px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }

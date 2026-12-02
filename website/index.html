@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InternshipWatch: Canada & Remote internships, updated every hour</title>
-<meta name="description" content="Canada and Remote internship postings from 100+ companies, checked every hour. Get an email when a new one goes live.">
+<meta name="description" content="Every open Canada and Remote internship posted in the last 3 weeks, from 100+ companies, checked every hour. Get an email when a new one goes live.">
+<link rel="canonical" href="https://kilas-aniso.github.io/internshipwatch/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="InternshipWatch">
+<meta property="og:title" content="InternshipWatch: Canada & Remote internships, updated every hour">
+<meta property="og:description" content="Every open Canada and Remote internship posted in the last 3 weeks, checked every hour. Get an email when a new one goes live.">
+<meta property="og:url" content="https://kilas-aniso.github.io/internshipwatch/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="InternshipWatch: Canada & Remote internships, updated every hour">
+<meta name="twitter:description" content="Every open Canada and Remote internship posted in the last 3 weeks, checked every hour. Get an email when a new one goes live.">
 <meta name="theme-color" content="#080B1A">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080B1A'/%3E%3Cpath d='M16 5.5a1.75 1.75 0 0 1 1.75 1.75v.55A7 7 0 0 1 23 14.6v4.4l2.1 3.3a1 1 0 0 1-.85 1.53H7.75a1 1 0 0 1-.85-1.53L9 19v-4.4a7 7 0 0 1 5.25-6.8v-.55A1.75 1.75 0 0 1 16 5.5Z' fill='%235B6BF8'/%3E%3Cpath d='M13 25.2h6a3 3 0 0 1-6 0Z' fill='%23A5AFFF'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,7 +42,7 @@
       </a>
       <ul class="nav-links">
         <li><a class="nav-link" href="opportunities.html">Opportunities</a></li>
-        <li><a class="btn btn-primary btn-sm" href="#signup">Get Alerts</a></li>
+        <li><a class="btn btn-primary btn-sm" href="#signup"><span><span class="hide-sm">Get </span>Alerts</span></a></li>
       </ul>
     </nav>
   </div>
@@ -58,9 +67,9 @@
         <h2 class="block-title" id="preview-title">Latest postings</h2>
       </div>
       <div class="table-wrap">
-        <table class="jobs">
-          <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Location</th><th scope="col">Date Posted</th></tr></thead>
-          <tbody id="preview-body"></tbody>
+        <table class="jobs" role="table" aria-labelledby="preview-title">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Company</th><th scope="col" role="columnheader">Role</th><th scope="col" role="columnheader">Location</th><th scope="col" role="columnheader">Date Posted</th></tr></thead>
+          <tbody id="preview-body" role="rowgroup"></tbody>
         </table>
       </div>
       <p class="preview-foot"><span id="preview-count"></span> · <a class="text-link" href="opportunities.html">See all →</a></p>
@@ -75,13 +84,13 @@
         <form class="signup-form" id="signup-form" action="https://formspree.io/f/mnpdezwp" method="POST" novalidate>
           <input type="hidden" name="_next" value="https://kilas-aniso.github.io/internshipwatch/?joined=1#signup">
           <input type="hidden" name="_subject" value="New InternshipWatch alert signup">
-          <label for="signup-email" class="skip">Email address</label>
+          <label for="signup-email" class="sr-only">Email address</label>
           <input id="signup-email" type="email" name="email" placeholder="you@university.edu" autocomplete="email" required>
           <button class="btn btn-primary" type="submit">Sign Up</button>
         </form>
         <p class="form-error" id="signup-error" role="alert" hidden></p>
-        <p class="fine" id="signup-fine">Canada and Remote roles only · No spam · Unsubscribe anytime</p>
-        <p class="form-success" id="signup-success" role="status" hidden>You're signed up! Alerts will start arriving at this address shortly.</p>
+        <p class="fine" id="signup-fine">By signing up you agree to receive InternshipWatch emails about new Canada and Remote internships. They're sent by InternshipWatch, an open-source student project (see GitHub below); reply to any alert to reach us. No spam · Unsubscribe from any alert email at any time.</p>
+        <p class="form-success" id="signup-success" role="status" hidden>Thanks, you're on the list! Signups are added by hand, so alerts start within a day or two. Until then, see every current internship on the <a class="text-link" href="opportunities.html">Opportunities</a> page.</p>
       </div>
     </div>
   </section>

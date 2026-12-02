@@ -521,8 +521,8 @@ def test_commit_message_counts_added_and_closed():
     """Messages describe the change."""
     msg = feed.feed_commit_message
     assert msg([_entry(1)], [_entry(1), _entry(2)]) == "chore: update job feed (+1)"
-    assert msg([_entry(1), _entry(2)], [_entry(1)]) == "chore: update job feed (-1 closed)"
-    assert msg([_entry(1)], [_entry(2)]) == "chore: update job feed (+1, -1 closed)"
+    assert msg([_entry(1), _entry(2)], [_entry(1)]) == "chore: update job feed (-1 removed)"
+    assert msg([_entry(1)], [_entry(2)]) == "chore: update job feed (+1, -1 removed)"
     assert msg([_entry(1)], [_entry(1)]) == "chore: update job feed (posting dates)"
     assert "skip" not in msg([], [_entry(1)]).lower()
 
@@ -537,5 +537,40 @@ def test_update_removes_closed_postings_and_publishes(github, tmp_path, monkeypa
                 current_jobs=[_job(2)])
     assert [e["url"] for e in load_feed(path)] == ["https://x/2"]
     (put,) = github["puts"]
-    assert put["message"] == "chore: update job feed (-1 closed)"
+    assert put["message"] == "chore: update job feed (-1 removed)"
 
+
+
+# --- 3-week posting-date window ----------------------------------------------------------
+
+
+def test_posted_age_drops_old_postings_even_when_open():
+    """Entries posted more than max_posted_age_days ago go, open or not; found_at is the fallback."""
+    old = dict(_entry(1), posted_at=_iso(NOW_DT - timedelta(days=30)))
+    fresh = dict(_entry(2), posted_at=_iso(NOW_DT - timedelta(days=3)))
+    # A board that didn't answer this check (so its entries aren't "closed").
+    undated_recent = job_to_entry(_job(3, company="Acme"), _iso(NOW_DT - timedelta(days=2)))
+    undated_old = job_to_entry(_job(4, company="Acme"), _iso(NOW_DT - timedelta(days=40)))
+    merged = merge_feed([old, fresh, undated_recent, undated_old], [], now=NOW_DT,
+                        open_postings=feed.OpenPostings([_job(1), _job(2)], NOW),
+                        max_posted_age_days=21)
+    assert [e["url"] for e in merged] == ["https://x/3", "https://x/2"]
+
+
+def test_update_feed_uses_configured_posted_window(tmp_path):
+    """feed.max_posted_age_days (default 21) applies to the local file."""
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [dict(_entry(1), posted_at=_iso(NOW_DT - timedelta(days=25)))])
+    feed.update_feed({"feed": {"enabled": True, "path": str(path)}}, [_job(2)], now=NOW)
+    assert [e["url"] for e in load_feed(path)] == ["https://x/2"]
+    write_feed_atomic(path, [dict(_entry(1), posted_at=_iso(NOW_DT - timedelta(days=25)))])
+    feed.update_feed({"feed": {"enabled": True, "path": str(path), "max_posted_age_days": 30}},
+                     [_job(2)], now=NOW)
+    assert len(load_feed(path)) == 2
+
+
+def test_open_entries_get_refreshed_text_but_keep_found_at():
+    """An open posting's title/location come from the source; found_at is kept."""
+    stored = dict(_entry(1, found_at=YESTERDAY), title="SWE Intern 1 🎓")
+    merged = merge_feed([stored], [], open_postings=feed.OpenPostings([_job(1)], NOW))
+    assert merged[0]["title"] == "SWE Intern 1" and merged[0]["found_at"] == YESTERDAY

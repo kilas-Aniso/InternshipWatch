@@ -141,7 +141,9 @@ and accents and works on whole words.
 | Location | Result |
 |---|---|
 | Empty or unknown | **Kept** (some postings leave it blank) |
-| Contains an `allow` term: a Canadian city or province, `canada`, `remote` or `anywhere` | **Kept**, e.g. "Toronto, ON", "Remote, USA", "New York or Remote" |
+| Contains a Canadian `allow` term (a city or province, `canada`) or a province code ("Markham, ON") | **Kept**, e.g. "Toronto, ON", "Toronto, ON; Remote in USA" |
+| `remote` or `anywhere`, but only in the US ("USA", "United States", "US", or a `block` city) | **Skipped**, e.g. "Remote in USA", "New York or Remote". Canadian students usually can't take these |
+| Any other `remote` or `anywhere` | **Kept**, e.g. "Remote", "Remote, Canada", "Remote, EMEA" |
 | Contains a `block` term: a US city (New York, San Francisco, Seattle, ...) | **Skipped**, e.g. "New York, NY", "San Francisco (Hybrid)" |
 | Anything else | **Skipped**, e.g. "London", "Singapore". Set `keep_unmatched: true` to keep these |
 
@@ -415,11 +417,23 @@ The site in `website/` has two pages that share a nav, a footer, a stylesheet
   postings (hidden when the feed is empty), and the email-alert signup
   (Formspree `mnpdezwp`).
 - **Opportunities** (`opportunities.html`): a table (Company | Role |
-  Location | Date Posted | Apply) of every **open** internship, newest
-  posting first, with location, "posted in the last 7 days" and source
-  filters. `internships.html` redirects here.
+  Location | Date Posted | Apply) of every **open** internship posted in
+  the **last 3 weeks**, newest posting first, with location, "Last 3 weeks /
+  Last 7 days" and source filters (a source with no postings is hidden). On
+  phones each posting becomes a card. `internships.html` redirects here.
+- **404** (`404.html`): a "Page not found" page with links back.
 
-The feed holds open postings only. On every check the worker removes a
+Both pages have Open Graph / Twitter tags (link previews) and meet WCAG AA
+text contrast and 24px tap targets.
+
+The feed holds open postings **posted in the last 3 weeks** only
+(`feed.max_posted_age_days: 21`, by posting date, or the date found when a
+source gives none). Titles for terms that have already started ("Winter
+2026" in December 2026) are skipped, and SimplifyJobs postings marked 🇺🇸
+(US citizenship required) are left out; its 🎓/🛂 markers are removed from
+titles. `website/assets/jobs.js` applies the same rules on the page.
+
+On every check the worker also removes a
 posting once its source stops listing it (it closed). It only does this for
 sources that actually answered on that check, including a board that
 answered with no matching postings left. A board or feed that fails to load
@@ -436,11 +450,12 @@ Links are relative because the site is served under `/internshipwatch/`.
 
 After every check, the worker brings a feed file up to date (`feed:` in
 `config.yaml`; locally that's `website/jobs.json`). It adds newly delivered
-jobs, removes postings that closed and fills in posting dates. The file holds
-every open posting, newest first, up to 1000. If `GITHUB_TOKEN` is set, it also commits the update to
+jobs, removes postings that closed or are older than 3 weeks, and fills in
+posting dates. The file holds every open posting from the last 3 weeks,
+newest first, up to 1000. If `GITHUB_TOKEN` is set, it also commits the update to
 `website/jobs.json` on GitHub through the API, which redeploys the site. The
 Opportunities page (`opportunities.html`) loads `./jobs.json` and lists every
-**open** internship in a table, newest posting first, filterable by location,
+**open** internship from the last 3 weeks in a table, newest posting first, filterable by location,
 posting age and source.
 
 Each entry has `posted_at`, the date the company published it: Greenhouse

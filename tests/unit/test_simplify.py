@@ -207,12 +207,12 @@ def test_fetch_applies_keyword_and_location_filters(mock_get):
     assert calls == ["https://raw.example/README.md"]
     assert [(j.company, j.title) for j in jobs] == [
         ("Stripe", "Software Engineer Intern"),       # Toronto
-        ("Stripe", "Data Science Intern"),            # Remote in USA
         ("KPMG", "AI Builder Intern/Co-op"),          # Canada (multi)
         ("NVIDIA", "Finance AI Engineer Intern"),     # includes Canada
         ("Shopify", "Product Manager Intern"),        # Remote in Canada
     ]
-    # Skipped: Acme (New York), Globex (title doesn't match), closed row.
+    # Skipped: Acme (New York), Stripe Data Science (Remote in USA: US-only),
+    # Globex (title doesn't match), closed row.
 
 
 def test_fetch_without_filters_returns_everything(mock_get):
@@ -226,7 +226,7 @@ def test_fetch_dedupes_repeated_rows(mock_get):
     doubled = SAMPLE + SAMPLE
     mock_get(FakeResponse(doubled))
     jobs = fetch_simplify_jobs("u", keywords=KEYWORDS, location_rules={})
-    assert len(jobs) == len({j.job_id for j in jobs}) == 5
+    assert len(jobs) == len({j.job_id for j in jobs}) == 4
 
 
 def test_network_error_raises_scraper_error(mock_get):
@@ -306,3 +306,19 @@ def test_disabled_company_is_covered_by_simplify(monkeypatch, mock_get, tmp_path
     cfg = _cfg(tmp_path, companies=[{"name": "Stripe", "url": "https://x", "enabled": False}])
     new = scheduler.run_check(cfg, None)
     assert ("simplify", "Stripe") in [(j.source, j.company) for j in new]
+
+
+def test_title_markers_are_stripped_and_us_citizenship_skipped():
+    """🎓/🛂 markers are removed from titles; 🇺🇸 (US citizens only) rows are skipped."""
+    readme = """<table><tr><td><strong><a href="https://a">Acme</a></strong></td>
+<td>ML Intern 🎓</td><td>Toronto, ON</td><td><a href="https://apply/1">Apply</a></td><td>1d</td></tr>
+<tr><td>↳</td><td>Data Intern 🛂</td><td>Toronto, ON</td><td><a href="https://apply/2">Apply</a></td><td>1d</td></tr>
+<tr><td>↳</td><td>Defense Intern 🇺🇸</td><td>Toronto, ON</td><td><a href="https://apply/3">Apply</a></td><td>1d</td></tr></table>"""
+    assert [j.title for j in parse_simplify_readme(readme)] == ["ML Intern", "Data Intern"]
+
+
+def test_stripping_markers_keeps_the_job_id():
+    """Removing 🎓 doesn't change the id, so already-seen postings aren't re-alerted."""
+    readme = """<table><tr><td><strong><a href="https://a">Acme</a></strong></td>
+<td>ML Intern 🎓</td><td>Toronto, ON</td><td><a href="https://apply/1">Apply</a></td><td>1d</td></tr></table>"""
+    assert parse_simplify_readme(readme)[0].job_id == "simplify:acme:ml-intern"

@@ -38,6 +38,11 @@ DEFAULT_SIMPLIFY_URL = (
 SOURCE = "simplify"
 _CONTINUATION = "↳"
 _CLOSED = "🔒"
+# SimplifyJobs title markers: 🎓 advanced degree required, 🛂 no visa
+# sponsorship, 🇺🇸 US citizenship required. They're stripped from titles;
+# 🇺🇸 postings are skipped, since Canadian students can't apply.
+_US_CITIZENSHIP = "\U0001F1FA\U0001F1F8"
+_TITLE_MARKERS_RE = re.compile("[\U0001F393\U0001F6C2\U0001F1E6-\U0001F1FF\U0001F525\uFE0F]")
 _AGE_RE = re.compile(r"^\s*(\d+)\s*(h|d|w|mo|y)\s*$", re.IGNORECASE)
 _AGE_DAYS = {"d": 1, "w": 7, "mo": 30, "y": 365}
 
@@ -86,7 +91,8 @@ def parse_simplify_readme(text: str, now: datetime | None = None) -> list[Job]:
     """Parse every open posting from a SimplifyJobs README.
 
     Rows marked closed (🔒), rows without a title or apply link, and header
-    rows are skipped. "↳" rows inherit the company from the row above. The
+    rows are skipped, as are postings that require US citizenship (🇺🇸).
+    Marker emoji (🎓, 🛂) are removed from titles. "↳" rows inherit the company from the row above. The
     fifth column ("Age") becomes ``posted_at`` (see :func:`age_to_posted_at`).
     """
     soup = BeautifulSoup(text, "html.parser")
@@ -103,7 +109,10 @@ def parse_simplify_readme(text: str, now: datetime | None = None) -> list[Job]:
                 company = company_text
             if not company:
                 continue
-            title = cells[1].get_text(" ", strip=True)
+            raw_title = cells[1].get_text(" ", strip=True)
+            if _US_CITIZENSHIP in raw_title:
+                continue
+            title = re.sub(r"\s+", " ", _TITLE_MARKERS_RE.sub("", raw_title)).strip()
             apply_cell = cells[3]
             if not title or _CLOSED in row.get_text():
                 continue

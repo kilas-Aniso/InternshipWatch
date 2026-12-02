@@ -5,7 +5,9 @@ feed equal to the set of **open** postings:
 
 1. Newly delivered jobs are added; open postings missing from the file are
    added back; missing posting dates are filled in.
-2. A posting is removed as *closed* when its source answered this check but
+2. Only postings from the last ``max_posted_age_days`` (21) are kept, by
+   posting date (or the date found, when a source gives none).
+   A posting is also removed as *closed* when its source answered this check but
    no longer lists it. A source is a whole feed (SimplifyJobs, community
    repo) or one company's board. Sources that failed or timed out can't close
    anything: their postings stay for up to ``max_age_days`` (21) after they
@@ -45,6 +47,8 @@ logger = logging.getLogger(__name__)
 TOKEN_ENV_VAR = "GITHUB_TOKEN"
 DEFAULT_MAX_ENTRIES = 1000
 DEFAULT_MAX_AGE_DAYS = 21
+# Only postings published in the last N days are listed (feed.max_posted_age_days).
+DEFAULT_MAX_POSTED_AGE_DAYS = 21
 DEFAULT_REPO_PATH = "website/jobs.json"
 DEFAULT_BRANCH = "main"
 COMMIT_MESSAGE = "chore: update job feed"
@@ -153,7 +157,8 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
                max_age_days: float | None = None,
                now: datetime | None = None,
                posted_lookup: dict[str, str] | None = None,
-               open_postings: "OpenPostings | None" = None) -> list[dict[str, Any]]:
+               open_postings: "OpenPostings | None" = None,
+               max_posted_age_days: float | None = None) -> list[dict[str, Any]]:
     """Combine new and existing entries into the feed, newest posting first.
 
     Steps:
@@ -164,19 +169,26 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
     2. Entries without a ``posted_at`` get one from ``posted_lookup``
        (URL -> posted_at) when available; this backfills older entries.
     3. With ``open_postings``: drop entries that closed (their source answered
-       this check and no longer lists them). Open ones are always kept.
+       this check and no longer lists them). Open ones are kept, with title,
+       company and location refreshed from the source (``found_at`` stays).
     4. If ``max_age_days`` is set, drop the remaining entries *found* longer
        ago than that (or with an unreadable ``found_at``). With
        ``open_postings`` this only affects entries whose source didn't answer,
        a grace period so they don't linger forever.
-    5. Sort by posting date (else found date), newest first; ties keep order.
-    6. Keep at most ``max_entries``.
+    5. If ``max_posted_age_days`` is set, drop every entry (open or not)
+       posted longer ago than that: by ``posted_at``, else ``found_at``.
+    6. Sort by posting date (else found date), newest first; ties keep order.
+    7. Keep at most ``max_entries``.
 
     Malformed existing entries (not objects) are discarded.
     """
+    now = now or datetime.now(timezone.utc)
     cutoff = None
     if max_age_days is not None:
-        cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=float(max_age_days))
+        cutoff = now - timedelta(days=float(max_age_days))
+    posted_cutoff = None
+    if max_posted_age_days is not None:
+        posted_cutoff = now - timedelta(days=float(max_posted_age_days))
     lookup = posted_lookup or {}
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -191,10 +203,20 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
         clean = {field: entry.get(field) or "" for field in FIELDS}
         if not clean["posted_at"] and clean["url"] in lookup:
             clean["posted_at"] = lookup[clean["url"]]
+        if posted_cutoff is not None:
+            posted = effective_date(clean)
+            if posted is None or posted < posted_cutoff:
+                continue
         if open_postings:
             if open_postings.is_closed(clean):
                 continue
             if open_postings.is_open(clean):
+                # Refresh the text from the source (e.g. a cleaned-up title),
+                # keeping when we first found it.
+                current = open_postings.entries[key]
+                for field in ("title", "company", "location"):
+                    clean[field] = current.get(field) or clean[field]
+                clean["posted_at"] = clean["posted_at"] or current.get("posted_at") or ""
                 merged.append(clean)
                 continue
         if cutoff is not None:
@@ -256,10 +278,11 @@ def posted_lookup_from(jobs: Iterable[Job] | None) -> dict[str, str]:
     return {job.url: job.posted_at for job in (jobs or []) if job.posted_at}
 
 
-def _feed_settings(feed_cfg: dict[str, Any]) -> tuple[int, Any]:
-    """``(max_entries, max_age_days)`` from the feed config, with defaults."""
+def _feed_settings(feed_cfg: dict[str, Any]) -> tuple[int, Any, Any]:
+    """``(max_entries, max_age_days, max_posted_age_days)`` from the feed config, with defaults."""
     return (int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES)),
-            feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS))
+            feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS),
+            feed_cfg.get("max_posted_age_days", DEFAULT_MAX_POSTED_AGE_DAYS))
 
 
 def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
@@ -268,7 +291,8 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                       max_age_days: float | None = DEFAULT_MAX_AGE_DAYS,
                       posted_lookup: dict[str, str] | None = None,
                       timeout: float = API_TIMEOUT_S, attempts: int = 2,
-                      open_postings: OpenPostings | None = None) -> bool:
+                      open_postings: OpenPostings | None = None,
+                      max_posted_age_days: float | None = None) -> bool:
     """Merge ``new_entries`` into the feed file on GitHub and commit it.
 
     The current file on GitHub is the base, so the published feed stays
@@ -297,7 +321,8 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                 current = parse_feed(base64.b64decode(body.get("content", "")).decode("utf-8"))
 
             merged = merge_feed(current, new_entries, max_entries, max_age_days,
-                                posted_lookup=posted_lookup, open_postings=open_postings)
+                                posted_lookup=posted_lookup, open_postings=open_postings,
+                                max_posted_age_days=max_posted_age_days)
             if merged == normalise_feed(current):
                 logger.debug("Job feed on GitHub already up to date")
                 return True
@@ -329,14 +354,17 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
 
 
 def feed_commit_message(before: Iterable[dict[str, Any]], after: Iterable[dict[str, Any]]) -> str:
-    """"chore: update job feed (+3, -2 closed)", or "(posting dates)" if only dates changed."""
+    """"chore: update job feed (+3, -2 removed)", or "(posting dates)" if only dates changed.
+
+    Removed entries closed or are older than ``max_posted_age_days``.
+    """
     old = {_entry_key(e) for e in before if isinstance(e, dict)}
     new = {_entry_key(e) for e in after}
     parts = []
     if new - old:
         parts.append(f"+{len(new - old)}")
     if old - new:
-        parts.append(f"-{len(old - new)} closed")
+        parts.append(f"-{len(old - new)} removed")
     return f"{COMMIT_MESSAGE} ({', '.join(parts) or 'posting dates'})"
 
 
@@ -350,7 +378,7 @@ def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
     (e.g. posting dates were filled in), or when ``force_publish`` is set;
     it commits only if the published file actually changes.
     """
-    max_entries, max_age_days = _feed_settings(feed_cfg)
+    max_entries, max_age_days, max_posted_age_days = _feed_settings(feed_cfg)
     changed = bool(entries) or force_publish
 
     path = feed_cfg.get("path")
@@ -358,7 +386,8 @@ def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
         try:
             existing = load_feed(path)
             merged = merge_feed(existing, entries, max_entries, max_age_days, posted_lookup=lookup,
-                                open_postings=open_postings)
+                                open_postings=open_postings,
+                                max_posted_age_days=max_posted_age_days)
             if merged != normalise_feed(existing) or not Path(path).exists():
                 write_feed_atomic(path, merged)
                 changed = True
@@ -376,7 +405,8 @@ def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
                               path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
                               branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
                               max_entries=max_entries, max_age_days=max_age_days,
-                              posted_lookup=lookup, open_postings=open_postings)
+                              posted_lookup=lookup, open_postings=open_postings,
+                              max_posted_age_days=max_posted_age_days)
         except Exception as exc:  # noqa: BLE001 - never break the monitor
             logger.warning("Could not publish job feed to GitHub: %s", exc)
     elif repo:

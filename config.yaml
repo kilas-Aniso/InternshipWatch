@@ -146,7 +146,8 @@ schedule:
   run_on_start: true     # run one check immediately at startup
   check_timeout_minutes: 10   # a check gives up on sources still running after this
 
-# Public job feed shown on the website (website/jobs.json): every OPEN posting.
+# Public job feed shown on the website (website/jobs.json): every OPEN posting
+# published in the last `max_posted_age_days` (3 weeks).
 # Each check adds new jobs and removes postings their source no longer lists
 # (closed). If a source can't be reached, its postings stay for up to
 # `max_age_days` after they were found. Newest posting first, at most
@@ -155,7 +156,8 @@ feed:
   enabled: true
   path: website/jobs.json
   max_entries: 1000
-  max_age_days: 21
+  max_age_days: 21          # grace period for postings whose source failed to load
+  max_posted_age_days: 21   # only list postings published in the last 3 weeks
   github_repo: kilas-Aniso/internshipwatch
   github_path: website/jobs.json
   github_branch: main

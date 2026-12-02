@@ -161,13 +161,18 @@
 [x] fly.toml: 512 MB and [[restart]] policy = "always" — DevOps Engineer — Done
 [x] tests/unit/test_check_resilience.py (19 tests); live --once run OK; simulation on the live feed removes nothing (262 -> 262) — QA Engineer — Done
 [x] Check every hour instead of every 20 minutes (config.yaml, website copy, docs) — Tech Lead — Done
+[x] Feed lists only postings from the last 3 weeks, all sources (feed.max_posted_age_days: 21; site applies it too) — Backend Engineer — Done
+[x] Skip US-only remote ("Remote in USA", "New York or Remote") — Backend Engineer — Done
+[x] Skip titles for terms that already started ("Winter 2026"); skip SimplifyJobs 🇺🇸 postings; strip 🎓/🛂 markers — Backend Engineer — Done
+[x] Website QA fixes: WCAG AA contrast, 24px tap targets, phone card layout, nav fits at 320px, empty source pills hidden, honest signup success + CASL consent line, Open Graph/Twitter tags, real 404 page, balanced headings — Frontend — Done
+[x] QA: 581 tests pass; site re-checked at 1280/375/320px with no overflow, no JS errors, no small targets — QA Engineer — Done
 [ ] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Open
 
 ## Pending / open (start here)
 
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
 [ ] Find more Canadian company boards: Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco and Khan Academy list 0 Canada/remote internships right now — Backend Engineer — Open
-[ ] Lever has no enabled company (Superhuman disabled), so the Lever filter is always 0: add a Lever board or hide the pill — Backend Engineer — Open
+[x] Lever has no enabled company, so the Lever filter was always 0: source pills with no postings are now hidden — Frontend — Done
 [ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Open
 [ ] Workday banks (RBC, TD, Scotiabank, BMO): Cloudflare bot check; find a sanctioned data source (their postings come via the community repo meanwhile) — Product Manager — Open
 [ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
