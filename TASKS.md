@@ -69,3 +69,5 @@
 [x] Deploy website to GitHub Pages (workflow, 404.html, early-access banner, form _next) — DevOps Engineer — Done
 [x] Fix nav overflowing on narrow phones (≤430px) — Frontend Developer — Done
 [ ] Enable GitHub Pages: Settings → Pages → Source: GitHub Actions — User — Status
+[x] Add --metrics health endpoint (GET /health JSON, GET /metrics Prometheus, port 9091) — Backend Engineer — Done
+[x] Env overrides for containers (INTERNSHIPWATCH_EMAIL_SENDER/RECIPIENTS, INTERNSHIPWATCH_DB_PATH, LOG_LEVEL) — Backend Engineer — Done
