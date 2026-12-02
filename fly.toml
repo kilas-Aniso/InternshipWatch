@@ -1,0 +1,51 @@
+# Fly.io config for the InternshipWatch worker. See deploy/flyio-README.md.
+#
+# This is a background worker: it has no public HTTP service. It runs one
+# machine, keeps its SQLite database on a volume, and serves /health and
+# /metrics on port 9091 inside Fly's private network for health checks.
+
+app = "internshipwatch-worker"   # must be globally unique; change it if taken
+primary_region = "yyz"           # Toronto, closest to Canada
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  LOG_LEVEL = "INFO"
+  INTERNSHIPWATCH_DB_PATH = "/app/data/internshipwatch.db"
+  # Email password, sender and recipients are secrets: `fly secrets set ...`
+
+[processes]
+  # --metrics serves /health and /metrics on 9091 (used by the checks below).
+  app = "python main.py --metrics"
+
+[deploy]
+  strategy = "immediate"
+
+# Persistent disk for the database (create it once: see the README).
+# Without it, every deploy would start with an empty database and
+# re-email every matching job.
+[mounts]
+  source = "internshipwatch_data"
+  destination = "/app/data"
+
+# No [[services]] / [http_service]: nothing is exposed to the internet.
+
+# Fly restarts the machine if this check keeps failing.
+[checks]
+  [checks.health]
+    type = "http"
+    port = 9091
+    path = "/health"
+    interval = "60s"
+    timeout = "5s"
+    grace_period = "60s"
+
+# Prometheus metrics, scraped by Fly into its built-in Grafana.
+[metrics]
+  port = 9091
+  path = "/metrics"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
