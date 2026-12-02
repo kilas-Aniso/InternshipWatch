@@ -142,3 +142,7 @@
 [ ] Deploy the worker so the community source goes live (flyctl deploy --ha=false) — User — Status
 [x] Feed holds every OPEN posting: closed ones (no longer listed by a source that answered) removed each check; missing open ones added; cap 1000 — Backend Engineer — Done
 [x] Opportunities/homepage: no 3-week cutoff; "Posted: Any time | Last 7 days" filter; footer says closed postings are removed — Frontend — Done
+[x] QA live site + every source: all 12 enabled boards and both feeds respond; page shows 262 open internships, no JS/HTTP errors; sampled apply links resolve — QA Engineer — Done
+[ ] Deploy the worker so closed postings start being removed (flyctl deploy --ha=false) — User — Status
+[ ] Find more Canadian boards: most watched boards (Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco, Khan Academy) list 0 Canada/remote internships right now — Backend Engineer — Open
+[ ] Lever has no enabled company (Superhuman disabled), so the Lever filter is always 0: add a Lever board or hide the pill — Backend Engineer — Open
