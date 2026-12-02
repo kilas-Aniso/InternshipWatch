@@ -54,7 +54,8 @@
 [x] Move personal settings to git-ignored config.local.yaml; add per-company enabled flag — Backend Engineer — Done
 [ ] Workday boards (RBC, TD, Scotiabank, BMO) answer with a Cloudflare bot check; find a sanctioned data source — Product Manager — Status
 [x] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Done
-[ ] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Status
+[x] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Done
+[ ] Install the service on this machine: sudo deploy/install.sh, add password, start — User — Status
 [ ] Add GitHub Actions CI workflow — DevOps Engineer — Status
 [ ] Add more Canadian tech companies to config.yaml — Backend Engineer — Status
 [ ] Full test suite and live smoke test — QA Engineer — Status

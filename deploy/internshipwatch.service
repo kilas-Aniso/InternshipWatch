@@ -1,0 +1,37 @@
+# InternshipWatch systemd service (template).
+#
+# Don't copy this file by hand: run `sudo deploy/install.sh`, which fills in
+# __USER__ (your Linux username) and __DIR__ (this project's folder) and
+# installs it to /etc/systemd/system/internshipwatch.service.
+
+[Unit]
+Description=InternshipWatch internship monitor
+After=network-online.target
+Wants=network-online.target
+# Give up restarting if it crashes 5 times within 10 minutes.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+# Secrets live in a root-only file (chmod 600), not in this unit:
+#   INTERNSHIPWATCH_EMAIL_PASSWORD=your-gmail-app-password
+EnvironmentFile=-/etc/internshipwatch/env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DIR__/.venv/bin/python main.py
+Restart=on-failure
+RestartSec=30
+# Exit code 2 means a configuration error: restarting won't fix it.
+RestartPreventExitStatus=2
+StandardOutput=journal
+StandardError=journal
+
+# Light hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
