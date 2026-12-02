@@ -41,3 +41,6 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Personal settings (email address etc.)
+config.local.yaml

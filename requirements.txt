@@ -4,5 +4,8 @@ beautifulsoup4>=4.12,<5
 APScheduler>=3.10,<4
 PyYAML>=6.0,<7
 
+# Optional: Workday boards (also run: playwright install chromium)
+playwright>=1.40
+
 # Testing
 pytest>=7.4

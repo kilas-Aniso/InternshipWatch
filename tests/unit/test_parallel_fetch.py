@@ -25,7 +25,7 @@ def test_fetches_run_concurrently(monkeypatch):
     """All companies are in flight at once (a barrier would time out if sequential)."""
     barrier = threading.Barrier(4, timeout=5)
 
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Block until all four workers arrive, proving they overlap."""
         barrier.wait()
         return [_job(company["name"])]
@@ -37,7 +37,7 @@ def test_fetches_run_concurrently(monkeypatch):
 
 def test_parallel_is_faster_than_sequential(monkeypatch):
     """Eight 0.2s fetches finish in well under the 1.6s a sequential loop needs."""
-    def slow_scrape(company, timeout):
+    def slow_scrape(company, timeout, keywords=None):
         """Simulate a slow career page."""
         time.sleep(0.2)
         return []
@@ -50,7 +50,7 @@ def test_parallel_is_faster_than_sequential(monkeypatch):
 
 def test_results_keep_config_order(monkeypatch):
     """Results come back in config order even when later companies finish first."""
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Make earlier companies slower than later ones."""
         idx = int(company["name"][1:])
         time.sleep(0.05 * (5 - idx))
@@ -67,7 +67,7 @@ def test_worker_count_is_capped(monkeypatch):
     lock = threading.Lock()
     active = peak = 0
 
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Track the peak number of simultaneous fetches."""
         nonlocal active, peak
         with lock:
@@ -87,7 +87,7 @@ def test_workers_run_off_the_calling_thread(monkeypatch):
     """Fetches execute in pool threads, not the caller's thread."""
     seen = set()
 
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Record which thread ran this fetch."""
         seen.add(threading.current_thread().name)
         return []
@@ -119,7 +119,7 @@ def test_failing_company_does_not_affect_others(monkeypatch):
             """Return a single job for this company."""
             return [_job(self.name)]
 
-    def fake_get_scraper(name, url, timeout=15):
+    def fake_get_scraper(name, url, timeout=15, keywords=None):
         """Fail for C1 only."""
         return Boom() if name == "C1" else Ok(name)
 
@@ -136,7 +136,7 @@ def test_no_companies_returns_empty_list():
 
 def test_run_check_uses_parallel_results(monkeypatch, tmp_path):
     """run_check filters keywords over the collected results and stores new jobs."""
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Return one matching and one non-matching job per company."""
         return [_job(company["name"]), _job(company["name"], title="Staff Engineer")]
 

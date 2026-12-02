@@ -27,14 +27,47 @@ from notifier.email import EmailNotifier
 logger = logging.getLogger("internshipwatch")
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
+LOCAL_CONFIG_NAME = "config.local.yaml"
 
 
 class ConfigError(Exception):
     """Raised when the configuration file is missing or invalid."""
 
 
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Return ``base`` updated with ``override``; nested mappings merge key by key.
+
+    Lists and scalars in ``override`` replace the value in ``base``.
+    """
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    """Load a YAML mapping from ``path``, raising ConfigError on any problem."""
+    try:
+        with path.open(encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+    except FileNotFoundError as exc:
+        raise ConfigError(f"Config file not found: {path}") from exc
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Invalid YAML in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} must contain a YAML mapping at the top level")
+    return data
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
     """Read, validate and normalise the YAML configuration file.
+
+    If a ``config.local.yaml`` exists next to the config file, it is merged
+    on top (nested sections merge key by key). It is git-ignored, so personal
+    settings such as your email address stay out of the repository.
 
     A relative ``storage.db_path`` is resolved against the config file's
     folder, so the database location does not depend on the current directory.
@@ -43,16 +76,11 @@ def load_config(path: str | Path) -> dict[str, Any]:
         ConfigError: If the file is missing, unparsable or has no companies.
     """
     path = Path(path).expanduser().resolve()
-    try:
-        with path.open(encoding="utf-8") as fh:
-            config = yaml.safe_load(fh) or {}
-    except FileNotFoundError as exc:
-        raise ConfigError(f"Config file not found: {path}") from exc
-    except yaml.YAMLError as exc:
-        raise ConfigError(f"Invalid YAML in {path}: {exc}") from exc
-
-    if not isinstance(config, dict):
-        raise ConfigError(f"{path} must contain a YAML mapping at the top level")
+    config = _read_yaml(path)
+    local_path = path.parent / LOCAL_CONFIG_NAME
+    if local_path.is_file():
+        config = deep_merge(config, _read_yaml(local_path))
+        logger.debug("Merged local overrides from %s", local_path)
 
     companies = config.get("companies")
     if not isinstance(companies, list) or not companies:
