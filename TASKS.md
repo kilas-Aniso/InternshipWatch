@@ -36,7 +36,7 @@
 [x] Create FastAPI skeleton (api/) — Backend Engineer — Done
 [x] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Done
 [ ] Replace Formspree placeholder ID in website/index.html with the real form ID — Frontend Developer — Status
-[ ] Align landing-page claims with the product (100+ companies, 10 min interval, Shopify support, 90% stat) — Product Manager — Status
+[x] Align landing-page claims with the product (100+ companies, 10 min interval, Shopify support, 90% stat) — Product Manager — Done
 [x] Update project documentation for Phase 3 — DevOps Engineer — Done
 
 ## Phase 3 milestones (upcoming — see PHASE3_PLAN.md)
