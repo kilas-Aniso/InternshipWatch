@@ -1,0 +1,293 @@
+"""Tests for the public job feed (monitor/feed.py) and its run_check wiring.
+
+GitHub is never contacted: requests.get/put are mocked.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+
+import pytest
+import requests
+
+from monitor import feed, scheduler
+from monitor.feed import (
+    job_to_entry, load_feed, merge_feed, publish_to_github, update_feed, write_feed_atomic,
+)
+from scraper.base import Job
+
+NOW = "2026-12-02T05:43:00Z"
+
+
+def _job(n, company="Stripe", source="greenhouse"):
+    """A job with a distinct title and URL."""
+    return Job(str(n), f"SWE Intern {n}", company, "Toronto, ON", f"https://x/{n}", source)
+
+
+def _entry(n, found_at="2026-12-01T00:00:00Z"):
+    """A feed entry for job ``n``."""
+    return job_to_entry(_job(n), found_at)
+
+
+# --- entries and merging -------------------------------------------------------
+
+
+def test_entry_has_exactly_the_public_fields():
+    """Entries carry title, company, location, url, source, found_at."""
+    assert job_to_entry(_job(1), NOW) == {
+        "title": "SWE Intern 1", "company": "Stripe", "location": "Toronto, ON",
+        "url": "https://x/1", "source": "greenhouse", "found_at": NOW,
+    }
+
+
+def test_merge_prepends_newest_first():
+    """New entries go on top, in order, before the existing ones."""
+    merged = merge_feed([_entry(1), _entry(2)], [_entry(3, NOW), _entry(4, NOW)])
+    assert [e["url"] for e in merged] == ["https://x/3", "https://x/4", "https://x/1", "https://x/2"]
+
+
+def test_merge_trims_to_max_entries():
+    """Only the newest max_entries survive."""
+    existing = [_entry(i) for i in range(50)]
+    merged = merge_feed(existing, [_entry(100, NOW)], max_entries=50)
+    assert len(merged) == 50
+    assert merged[0]["url"] == "https://x/100"
+    assert merged[-1]["url"] == "https://x/48"
+
+
+def test_merge_moves_refound_job_to_top_without_duplicate():
+    """A job already in the feed appears once, at the top, with the new time."""
+    merged = merge_feed([_entry(1), _entry(2)], [_entry(2, NOW)])
+    assert [(e["url"], e["found_at"]) for e in merged] == [("https://x/2", NOW), ("https://x/1", "2026-12-01T00:00:00Z")]
+
+
+def test_merge_drops_malformed_entries_and_extra_fields():
+    """Non-objects are skipped; only the known fields are kept."""
+    merged = merge_feed(["junk", 3, {**_entry(1), "secret": "x"}], [])
+    assert merged == [_entry(1)]
+
+
+# --- local file ----------------------------------------------------------------------
+
+
+def test_load_missing_or_invalid_file_is_empty(tmp_path):
+    """A missing, broken or non-list file reads as an empty feed."""
+    assert load_feed(tmp_path / "nope.json") == []
+    (tmp_path / "bad.json").write_text("{not json")
+    assert load_feed(tmp_path / "bad.json") == []
+    (tmp_path / "obj.json").write_text('{"a": 1}')
+    assert load_feed(tmp_path / "obj.json") == []
+
+
+def test_atomic_write_creates_folder_and_leaves_no_temp_files(tmp_path):
+    """The file is written in full; no .tmp files remain."""
+    path = tmp_path / "site" / "jobs.json"
+    write_feed_atomic(path, [_entry(1)])
+    assert json.loads(path.read_text()) == [_entry(1)]
+    assert [p.name for p in path.parent.iterdir()] == ["jobs.json"]
+
+
+def test_atomic_write_failure_keeps_old_file(tmp_path, monkeypatch):
+    """If the rename fails, the previous feed is untouched and the temp file is removed."""
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(1)])
+    monkeypatch.setattr(feed.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        write_feed_atomic(path, [_entry(2)])
+    assert json.loads(path.read_text()) == [_entry(1)]
+    assert [p.name for p in tmp_path.iterdir()] == ["jobs.json"]
+
+
+def test_update_feed_writes_local_file(tmp_path, monkeypatch):
+    """update_feed prepends new jobs to the local file (no token: no GitHub call)."""
+    monkeypatch.setattr(feed.requests, "get", lambda *a, **k: pytest.fail("no GitHub call without a token"))
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(1)])
+    cfg = {"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}
+    update_feed(cfg, [_job(2)], now=NOW)
+    assert [e["url"] for e in load_feed(path)] == ["https://x/2", "https://x/1"]
+    assert load_feed(path)[0]["found_at"] == NOW
+
+
+def test_update_feed_noop_when_disabled_or_nothing_new(tmp_path):
+    """Disabled feed or no new jobs: the file isn't touched."""
+    path = tmp_path / "jobs.json"
+    update_feed({"feed": {"enabled": False, "path": str(path)}}, [_job(1)])
+    update_feed({"feed": {"enabled": True, "path": str(path)}}, [])
+    update_feed({}, [_job(1)])
+    assert not path.exists()
+
+
+def test_update_feed_never_raises_on_write_error(tmp_path, caplog):
+    """An unwritable path is a warning, not an exception."""
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    update_feed({"feed": {"enabled": True, "path": str(blocker / "jobs.json")}}, [_job(1)])
+    assert "Could not write job feed" in caplog.text
+
+
+# --- GitHub publishing -----------------------------------------------------------------
+
+
+class FakeResp:
+    """Minimal requests.Response."""
+
+    def __init__(self, status=200, body=None):
+        """Store status and JSON body."""
+        self.status_code = status
+        self._body = body or {}
+
+    def json(self):
+        """Return the body."""
+        return self._body
+
+    def raise_for_status(self):
+        """Raise HTTPError on 4xx/5xx."""
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code}", response=self)
+
+
+def _remote(entries, sha="abc"):
+    """A GitHub contents API GET body holding ``entries``."""
+    return {"sha": sha, "content": base64.b64encode(json.dumps(entries).encode()).decode()}
+
+
+@pytest.fixture
+def github(monkeypatch):
+    """Mock the contents API; returns a dict recording PUT payloads."""
+    state = {"remote": [_entry(1)], "puts": [], "put_status": [200], "get_status": 200}
+
+    def fake_get(url, headers=None, params=None, timeout=None):
+        """Serve the current remote file."""
+        state["get_url"], state["headers"], state["timeout"] = url, headers, timeout
+        if state["get_status"] != 200:
+            return FakeResp(state["get_status"])
+        return FakeResp(200, _remote(state["remote"]))
+
+    def fake_put(url, headers=None, json=None, timeout=None):
+        """Record the commit."""
+        state["puts"].append(json)
+        status = state["put_status"].pop(0) if state["put_status"] else 200
+        return FakeResp(status)
+
+    monkeypatch.setattr(feed.requests, "get", fake_get)
+    monkeypatch.setattr(feed.requests, "put", fake_put)
+    return state
+
+
+def _decoded(put):
+    """The JSON list inside a PUT payload."""
+    return json.loads(base64.b64decode(put["content"]))
+
+
+def test_publish_merges_into_remote_file(github):
+    """The remote file is the base; new entries go on top; sha and branch are sent."""
+    assert publish_to_github([_entry(2, NOW)], "o/r", "tok") is True
+    (put,) = github["puts"]
+    assert [e["url"] for e in _decoded(put)] == ["https://x/2", "https://x/1"]
+    assert put["sha"] == "abc" and put["branch"] == "main"
+    assert put["message"].startswith("chore: update job feed")
+    assert "[skip ci]" not in put["message"]  # would also skip the website deploy
+    assert github["get_url"] == "https://api.github.com/repos/o/r/contents/website/jobs.json"
+    assert github["headers"]["Authorization"] == "Bearer tok"
+    assert github["timeout"] == 30
+
+
+def test_publish_creates_file_when_missing(github):
+    """A 404 means create the file (no sha)."""
+    github["get_status"] = 404
+    publish_to_github([_entry(2, NOW)], "o/r", "tok")
+    (put,) = github["puts"]
+    assert "sha" not in put and len(_decoded(put)) == 1
+
+
+def test_publish_skips_commit_when_nothing_changes(github):
+    """Re-publishing identical content makes no commit."""
+    github["remote"] = [_entry(1, NOW)]
+    assert publish_to_github([_entry(1, NOW)], "o/r", "tok") is True
+    assert github["puts"] == []
+
+
+def test_publish_retries_once_on_conflict(github):
+    """A 409 (file changed meanwhile) is retried with a fresh read."""
+    github["put_status"] = [409, 200]
+    assert publish_to_github([_entry(2, NOW)], "o/r", "tok") is True
+    assert len(github["puts"]) == 2
+
+
+def test_publish_bad_token_is_a_warning(github, caplog):
+    """401/403 is logged with a hint and returns False."""
+    github["get_status"] = 401
+    assert publish_to_github([_entry(2, NOW)], "o/r", "tok") is False
+    assert "check GITHUB_TOKEN" in caplog.text
+    assert "tok" not in caplog.text.replace("token", "").replace("TOKEN", "")
+
+
+def test_publish_network_error_is_a_warning(monkeypatch, caplog):
+    """Timeouts/connection errors never raise."""
+    def boom(*a, **k):
+        """Simulate a timeout."""
+        raise requests.Timeout("slow")
+    monkeypatch.setattr(feed.requests, "get", boom)
+    assert publish_to_github([_entry(2)], "o/r", "tok") is False
+    assert "Could not publish job feed" in caplog.text
+
+
+def test_update_feed_publishes_only_with_token(github, monkeypatch, tmp_path):
+    """GITHUB_TOKEN + github_repo: publish; repo without token: don't."""
+    cfg = {"feed": {"enabled": True, "github_repo": "o/r"}}
+    update_feed(cfg, [_job(2)], now=NOW)
+    assert github["puts"] == []
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    update_feed(cfg, [_job(2)], now=NOW)
+    assert len(github["puts"]) == 1
+
+
+# --- run_check wiring ----------------------------------------------------------------------
+
+
+def _cfg(tmp_path):
+    """run_check config with the feed enabled locally."""
+    return {
+        "companies": [{"name": "Stripe", "url": "https://boards.greenhouse.io/stripe"}],
+        "keywords": ["intern"],
+        "storage": {"db_path": str(tmp_path / "j.db")},
+        "feed": {"enabled": True, "path": str(tmp_path / "jobs.json")},
+    }
+
+
+class FakeNotifier:
+    """Notifier whose send result is configurable."""
+
+    def __init__(self, ok):
+        """Store the result send_alert returns."""
+        self.ok = ok
+
+    def send_alert(self, jobs):
+        """Pretend to send."""
+        return self.ok
+
+
+def test_run_check_writes_feed_after_successful_send(monkeypatch, tmp_path):
+    """New, delivered jobs land in the feed; a second run adds nothing."""
+    monkeypatch.setattr(scheduler, "scrape_company", lambda c, t, keywords=None: [_job(1), _job(2)])
+    scheduler.run_check(_cfg(tmp_path), FakeNotifier(True))
+    assert [e["url"] for e in load_feed(tmp_path / "jobs.json")] == ["https://x/1", "https://x/2"]
+    before = (tmp_path / "jobs.json").read_text()
+    scheduler.run_check(_cfg(tmp_path), FakeNotifier(True))
+    assert (tmp_path / "jobs.json").read_text() == before
+
+
+def test_run_check_no_feed_when_email_fails(monkeypatch, tmp_path):
+    """Undelivered jobs aren't published (they'll be retried next run)."""
+    monkeypatch.setattr(scheduler, "scrape_company", lambda c, t, keywords=None: [_job(1)])
+    scheduler.run_check(_cfg(tmp_path), FakeNotifier(False))
+    assert not (tmp_path / "jobs.json").exists()
+
+
+def test_run_check_writes_feed_with_no_email(monkeypatch, tmp_path):
+    """With alerts disabled (--no-email) the feed is still updated."""
+    monkeypatch.setattr(scheduler, "scrape_company", lambda c, t, keywords=None: [_job(1)])
+    scheduler.run_check(_cfg(tmp_path), None)
+    assert len(load_feed(tmp_path / "jobs.json")) == 1

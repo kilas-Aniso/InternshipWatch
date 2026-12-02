@@ -15,7 +15,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     # Browsers in a fixed, shared location (not under /root).
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     # The SQLite database lives on the mounted volume.
-    INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db
+    INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db \
+    # The worker's copy of the public job feed (published to GitHub when
+    # GITHUB_TOKEN is set; see monitor/feed.py and deploy/github-token-README.md).
+    INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json
 
 WORKDIR /app
 

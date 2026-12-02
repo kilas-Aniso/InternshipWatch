@@ -100,3 +100,14 @@
 [ ] Build Next.js dashboard (sign up, company picker, keywords) — Frontend Developer — Status
 [ ] Connect dashboard to Supabase auth — Frontend Developer — Status
 [ ] Point custom domain internshipwatch.io at Vercel — DevOps Engineer — Status
+
+## Live internship feed on the website
+
+[x] Write new jobs to website/jobs.json after each delivered check (newest 50, atomic write) — Backend Engineer — Done
+[x] Publish jobs.json to GitHub from the worker (GitHub contents API, GITHUB_TOKEN, 30s timeout, warnings only) — Backend Engineer — Done
+[x] CI ignores jobs.json-only pushes (instead of [skip ci], which would also skip the website deploy) — DevOps Engineer — Done
+[x] Live Internship Feed section on the landing page (10 newest, source badges, "found … ago", empty/error states) — Frontend Developer — Done
+[x] GitHub token guide (fine-grained, this repo only, Contents read/write) — DevOps Engineer — Done
+[x] QA: local run with a fresh database wrote 50 valid entries; page renders feed, empty state and escapes unsafe data — QA Engineer — Done
+[ ] Create the fine-grained GitHub token and run flyctl secrets set GITHUB_TOKEN=... — User — Status
+[ ] Redeploy the worker (flyctl deploy --ha=false) to ship the feed code — User — Status
