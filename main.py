@@ -66,6 +66,18 @@ def load_config(path: str | Path) -> dict[str, Any]:
         raise ConfigError("config: 'keywords' must be a list")
     config["keywords"] = [str(k) for k in keywords]
 
+    locations = config.get("locations")
+    if locations is not None:
+        if not isinstance(locations, dict):
+            raise ConfigError("config: 'locations' must be a mapping with allow/block lists")
+        for key in ("allow", "block"):
+            terms = locations.get(key)
+            if terms is None:
+                continue
+            if not isinstance(terms, list):
+                raise ConfigError(f"config: 'locations.{key}' must be a list")
+            locations[key] = [str(t) for t in terms]
+
     storage = config.setdefault("storage", {}) or {}
     config["storage"] = storage
     db_path = Path(storage.get("db_path") or "internshipwatch.db").expanduser()
