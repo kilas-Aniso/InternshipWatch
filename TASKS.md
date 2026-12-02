@@ -111,3 +111,7 @@
 [x] QA: local run with a fresh database wrote 50 valid entries; page renders feed, empty state and escapes unsafe data — QA Engineer — Done
 [ ] Create the fine-grained GitHub token and run flyctl secrets set GITHUB_TOKEN=... — User — Status
 [ ] Redeploy the worker (flyctl deploy --ha=false) to ship the feed code — User — Status
+[x] Live feed on website — Frontend Developer — Done
+[x] Multi-page website with dedicated internships page (shared nav/footer/CSS, filters, 14-day window) — Frontend Developer — Done
+[x] Rewrite homepage copy (hero, 4 stats, how it works, waitlist, footer); feed moved off the homepage — Frontend Developer — Done
+[x] jobs.json keeps jobs from the last 14 days, up to 500 (feed.max_age_days, feed.max_entries) — Backend Engineer — Done

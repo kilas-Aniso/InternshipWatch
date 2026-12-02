@@ -3,8 +3,9 @@
 After each check that finds (and delivers) new jobs, the scheduler calls
 :func:`update_feed`, which:
 
-1. Prepends the new jobs to the local feed file, keeps the newest
-   ``max_entries`` (50), and writes it atomically (temp file + rename).
+1. Prepends the new jobs to the local feed file, drops entries older than
+   ``max_age_days`` (14), keeps at most ``max_entries`` (500, newest first)
+   and writes it atomically (temp file + rename).
 2. If a ``GITHUB_TOKEN`` is set and ``feed.github_repo`` is configured,
    publishes the same update to ``website/jobs.json`` on GitHub through the
    GitHub contents API. That push triggers the "Deploy website" workflow,
@@ -25,7 +26,7 @@ import json
 import logging
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -36,7 +37,8 @@ from scraper.base import Job
 logger = logging.getLogger(__name__)
 
 TOKEN_ENV_VAR = "GITHUB_TOKEN"
-DEFAULT_MAX_ENTRIES = 50
+DEFAULT_MAX_ENTRIES = 500
+DEFAULT_MAX_AGE_DAYS = 14
 DEFAULT_REPO_PATH = "website/jobs.json"
 DEFAULT_BRANCH = "main"
 COMMIT_MESSAGE = "chore: update job feed"
@@ -67,19 +69,43 @@ def _entry_key(entry: dict[str, Any]) -> str:
     return str(entry.get("url") or f"{entry.get('company')}|{entry.get('title')}").strip().lower()
 
 
-def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[str, Any]],
-               max_entries: int = DEFAULT_MAX_ENTRIES) -> list[dict[str, Any]]:
-    """Return new entries (newest first) followed by existing ones, trimmed.
+def parse_found_at(value: Any) -> datetime | None:
+    """Parse an entry's ``found_at`` (ISO 8601, ``Z`` allowed) as aware UTC, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
-    An existing entry with the same URL as a new one is dropped, so a
-    re-found posting moves to the top instead of appearing twice. Malformed
-    existing entries (not objects) are discarded.
+
+def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[str, Any]],
+               max_entries: int = DEFAULT_MAX_ENTRIES,
+               max_age_days: float | None = None,
+               now: datetime | None = None) -> list[dict[str, Any]]:
+    """Return new entries (newest first) followed by existing ones, pruned.
+
+    Steps: prepend ``new_entries``; drop duplicates (an existing entry with
+    the same URL as a new one is dropped, so a re-found posting moves to the
+    top); if ``max_age_days`` is set, drop entries found longer ago than that
+    (or with an unreadable ``found_at``); finally keep at most ``max_entries``.
+    Malformed existing entries (not objects) are discarded.
     """
+    cutoff = None
+    if max_age_days is not None:
+        cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=float(max_age_days))
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
     for entry in [*new_entries, *existing]:
         if not isinstance(entry, dict):
             continue
+        if cutoff is not None:
+            found = parse_found_at(entry.get("found_at"))
+            if found is None or found < cutoff:
+                continue
         key = _entry_key(entry)
         if key in seen:
             continue
@@ -130,6 +156,7 @@ def write_feed_atomic(path: str | Path, entries: list[dict[str, Any]]) -> None:
 def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                       path: str = DEFAULT_REPO_PATH, branch: str = DEFAULT_BRANCH,
                       max_entries: int = DEFAULT_MAX_ENTRIES,
+                      max_age_days: float | None = DEFAULT_MAX_AGE_DAYS,
                       timeout: float = API_TIMEOUT_S, attempts: int = 2) -> bool:
     """Merge ``new_entries`` into the feed file on GitHub and commit it.
 
@@ -156,7 +183,7 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                 sha = body.get("sha")
                 current = parse_feed(base64.b64decode(body.get("content", "")).decode("utf-8"))
 
-            merged = merge_feed(current, new_entries, max_entries)
+            merged = merge_feed(current, new_entries, max_entries, max_age_days)
             if merged == current:
                 logger.debug("Job feed on GitHub already up to date")
                 return True
@@ -198,11 +225,12 @@ def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = N
     found_at = now or utc_now_iso()
     entries = [job_to_entry(job, found_at) for job in new_jobs]
     max_entries = int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES))
+    max_age_days = feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS)
 
     path = feed_cfg.get("path")
     if path:
         try:
-            merged = merge_feed(load_feed(path), entries, max_entries)
+            merged = merge_feed(load_feed(path), entries, max_entries, max_age_days)
             write_feed_atomic(path, merged)
             logger.info("Job feed updated: %s (%d new, %d total)", path, len(entries), len(merged))
         except Exception as exc:  # noqa: BLE001 - never break the monitor
@@ -215,7 +243,7 @@ def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = N
             publish_to_github(entries, repo, token,
                               path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
                               branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
-                              max_entries=max_entries)
+                              max_entries=max_entries, max_age_days=max_age_days)
         except Exception as exc:  # noqa: BLE001 - never break the monitor
             logger.warning("Could not publish job feed to GitHub: %s", exc)
     elif repo:
