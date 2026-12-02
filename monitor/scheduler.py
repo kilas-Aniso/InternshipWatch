@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
-from monitor.detector import get_scraper
+from monitor.detector import detect_platform, get_scraper
 from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     DEFAULT_LOCATION_ALLOW,
     DEFAULT_LOCATION_BLOCK,
@@ -53,6 +53,12 @@ def scrape_company(
     if not url:
         logger.warning("Skipping company %r: no url configured", name)
         return []
+    declared = company.get("platform")
+    if declared and declared != detect_platform(url):
+        logger.warning(
+            "%s: config says platform %r but the URL looks like %r; using the URL",
+            name, declared, detect_platform(url),
+        )
     try:
         jobs = get_scraper(name, url, timeout=timeout, keywords=keywords).get_jobs()
     except ScraperError as exc:

@@ -25,7 +25,7 @@
 [x] Add parallel fetching with ThreadPoolExecutor — Backend Engineer — Done
 [x] Add cross-source deduplication fingerprint to SQLite — Backend Engineer — Done
 [x] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Done
-[ ] Fix Shopify and Superhuman sources (both 404: not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
+[x] Fix Shopify and Superhuman sources (disabled; now covered by the SimplifyJobs feed) — Backend Engineer — Done
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
 [x] Add location to the dedup fingerprint (same title in several cities stays distinct) — Backend Engineer — Done
 [ ] Decide policy for yearly reposts (same company/title/location is still suppressed forever) — Product Manager — Status
@@ -57,6 +57,8 @@
 [x] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Done
 [ ] Install the service on this machine: sudo deploy/install.sh, add password, start — User — Status
 [x] Add GitHub Actions CI workflow — DevOps Engineer — Done
-[ ] Add more Canadian tech companies to config.yaml — Backend Engineer — Status
+[ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Status
+[x] Add more Canadian tech companies to config.yaml (Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco) — Backend Engineer — Done
+[ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
 [ ] Full test suite and live smoke test — QA Engineer — Status
 
