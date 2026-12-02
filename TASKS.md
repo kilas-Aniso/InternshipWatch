@@ -32,5 +32,6 @@
 
 [x] Create PHASE3_PLAN.md architecture document — Product Manager + Backend Engineer — Done
 [x] Create FastAPI skeleton (api/) — Backend Engineer — Done
-[ ] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Status
+[x] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Done
+[ ] Replace Formspree placeholder ID in website/index.html with the real form ID — Frontend Developer — Status
 [ ] Update project documentation for Phase 3 — DevOps Engineer — Status
