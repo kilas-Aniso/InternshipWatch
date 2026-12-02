@@ -10,14 +10,15 @@ Update it (with README.md and TASKS.md) whenever anything changes._
 **What it is:** a monitor for Canadian CS students. Every hour a worker
 on Fly.io checks company job boards and two community internship lists. It
 emails new Canada/Remote internships to the owner and to website subscribers,
-and publishes every open posting to the website.
+and publishes every open posting from the last 3 weeks to the website.
 
 **Live right now:**
 
 - Website: https://kilas-aniso.github.io/internshipwatch/
   - Homepage: hero, the 5 newest postings, email-alert signup.
   - [Opportunities](https://kilas-aniso.github.io/internshipwatch/opportunities.html):
-    a table of every open internship (262 on 2026-12-02).
+    a table of every open internship posted in the last 3 weeks
+    (68 on 2026-12-02, after US-only remote and past-term postings were removed).
 - Worker: Fly.io app `internshipwatch-worker` (Toronto), one machine.
 - Repo: https://github.com/kilas-Aniso/internshipwatch (branch `main`, public).
 
@@ -32,7 +33,7 @@ and publishes every open posting to the website.
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
 
-**Health check (2026-12-02):** 562 tests pass, and CI and the website deploy
+**Health check (2026-12-02):** 581 tests pass, and CI and the website deploy
 are green. All 12 enabled boards and both feeds respond, and the live site
 shows no JS or HTTP errors.
 
@@ -114,13 +115,13 @@ the found date with a `*`.
 
 | File | What |
 |---|---|
-| `index.html` | Nav (Opportunities · Get Alerts), hero "Canada & Remote internships, updated every hour", preview of the 5 newest postings (hidden when the feed is empty), signup (Formspree `mnpdezwp`, AJAX + no-JS fallback), footer with GitHub link |
-| `opportunities.html` | "Canada & Remote Internships — Winter/Summer 2027"; "N open internships"; filters: Location (All/Canada/Remote), Posted (Any time/Last 7 days), Source (All/Greenhouse/Lever/Ashby/SimplifyJobs/Community) with counts; table Company · Role · Location · Date Posted · Apply; alternating rows, sticky header, scrolls sideways on phones; up to 1000 rows |
-| `assets/jobs.js` | Shared loader: fetches `./jobs.json`, validates entries (http(s) URLs only, rendered as text), sorts by posting date, Canada/Remote detection (cities, province codes) |
-| `assets/site.css` | All styles. Navy `#080B1A`, indigo `#5B6BF8`, lavender `#A5AFFF`; Space Grotesk + Inter |
+| `index.html` | Nav (Opportunities · Get Alerts, "Alerts" under 420px), hero "Canada & Remote internships, updated every hour", preview of the 5 newest postings (hidden when the feed is empty), signup (Formspree `mnpdezwp`, AJAX + no-JS fallback; CASL consent/sender line; success message says signups are added by hand within a day or two), footer with GitHub link; Open Graph/Twitter tags |
+| `opportunities.html` | "Canada & Remote Internships — Winter/Summer 2027"; "Posted in the last 3 weeks · Updated every hour · N open internships"; filters: Location (All/Canada/Remote), Posted (Last 3 weeks/Last 7 days), Source (All/Greenhouse/Lever/Ashby/SimplifyJobs/Community; sources with no postings are hidden) with counts; table Company · Role · Location · Date Posted · Apply; alternating rows, sticky header; **cards on phones (≤760px)**; up to 1000 rows; Open Graph/Twitter tags |
+| `assets/jobs.js` | Shared loader: fetches `./jobs.json`, validates entries (http(s) URLs only, rendered as text), applies the worker's rules again (≤21 days, no US-only remote, no past terms, strips 🎓/🛂 markers), sorts by posting date, Canada/Remote detection (cities, province codes), ARIA table roles |
+| `assets/site.css` | All styles. Navy `#080B1A`, indigo `#4F5FEA` (white text 5.05:1), lavender `#A5AFFF`, dim `#7C83AB` (≥4.8:1); Space Grotesk + Inter; tap targets ≥24px |
 | `jobs.json` | **Written by the worker; never edit it by hand.** Fields: title, company, location, url, source, posted_at, found_at |
 | `internships.html` | Redirects to opportunities.html (old links) |
-| `404.html` | Redirects to the homepage |
+| `404.html` | "Page not found" page with links to Opportunities and the homepage (absolute `/internshipwatch/` paths) |
 
 Links are relative because Pages serves the site under `/internshipwatch/`.
 `deploy-website.yml` deploys on every push that touches `website/`, including
@@ -188,7 +189,7 @@ internshipwatch/
 ├── deploy/                 # Fly, Docker, systemd, GitHub token, subscriber guides
 ├── Dockerfile  docker-compose.yml  fly.toml  .env.example
 ├── .github/workflows/      # ci.yml, deploy-website.yml
-└── tests/                  # 543 offline tests; tests/integration = live (opt-in)
+└── tests/                  # 581 offline tests; tests/integration = live (opt-in)
 ```
 
 ---
@@ -237,15 +238,25 @@ Lever use their API ids.
 **or** its fingerprint (company + title + location, lowercase alphanumerics)
 is stored.
 
-**Location rule:** a location is kept if it contains an `allow` term (Canadian
-place, "remote", "anywhere") or a Canadian province code after a place
-(`, ON`, `, QC`, …; matched case-sensitively). It is skipped if it contains a
+**Location rule:** a location is kept if it contains a Canadian `allow` term
+or a Canadian province code after a place (`, ON`, `, QC`, …; matched
+case-sensitively). "remote"/"anywhere" is kept unless it is US-only (it
+names "USA", "United States", "US" or a `block` city: "Remote in USA",
+"New York or Remote"), which is skipped. It is skipped if it contains a
 `block` term (US cities). Anything else is skipped unless `keep_unmatched` is
 true. An empty location is kept.
+
+**Past terms:** titles naming only terms that have already started ("Winter
+2026" in December 2026) are skipped (`monitor.filters.is_past_term`).
+
+**SimplifyJobs markers:** 🇺🇸 (US citizenship required) postings are skipped;
+🎓/🛂/🔥 are stripped from titles (the job id and fingerprint don't change).
 
 **Feed rules** (`monitor/feed.py`):
 
 - Every check passes all currently matching postings.
+- Only postings from the last `max_posted_age_days` (21) are kept, by
+  posting date (or found date); this applies to open postings too.
 - A posting is **closed**, and removed, when its source answered this check
   but no longer lists it. A source here means a whole feed, or one company's
   board. A board that answered with no matching postings left counts as
@@ -362,6 +373,12 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
     - `/health` returns 503 when stuck; a watchdog exits so Fly restarts it.
     - 512 MB and `[[restart]] policy = "always"` in `fly.toml`.
     - Check interval changed from 20 to 60 minutes (site copy updated to "every hour").
+11. **3-week window and website QA fixes (2026-12-02):**
+    - Feed keeps only postings from the last 3 weeks (`feed.max_posted_age_days`).
+    - US-only remote, past-term and 🇺🇸 postings are filtered out; 🎓/🛂 stripped.
+    - Site: WCAG AA contrast, 24px tap targets, phone cards, nav fits at 320px,
+      hidden empty source filters, honest signup copy + CASL line, Open Graph
+      tags, real 404 page, balanced headings.
 
 ## Phase 3: hosted multi-user version (next)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime, timezone
 from typing import Iterable
 
 
@@ -50,11 +51,18 @@ CANADIAN_PROVINCE_RE = re.compile(
     r"(?:^|[\s,(/-])(ON|BC|AB|QC|MB|SK|NS|NB|NL|PE|PEI|YT|NT|NU)(?![A-Za-z])"
 )
 
+# Allow terms that only say the job is remote. On their own they don't make a
+# job open to Canadians: "Remote in USA" is US-only.
+REMOTE_TERMS: tuple[str, ...] = ("remote", "anywhere")
+# "US" as a capitalised word (lowercase "us" is ordinary English).
+_US_UPPER_RE = re.compile(r"\bUS\b")
+
 # Outcomes of check_location().
 LOCATION_KEEP_EMPTY = "kept: no location"
 LOCATION_KEEP_ALLOWED = "kept: allowed"
 LOCATION_SKIP_BLOCKED = "skipped: blocked"
 LOCATION_SKIP_UNMATCHED = "skipped: not allowed"
+LOCATION_SKIP_US_REMOTE = "skipped: US-only remote"
 LOCATION_KEEP_UNMATCHED = "kept: unmatched"
 
 
@@ -87,21 +95,57 @@ def check_location(
     Rules, applied in order and case-insensitively:
 
     1. Empty or missing location: keep (many postings leave it blank).
-    2. Contains an allowed term (a Canadian place, "remote", "anywhere") or a
-       Canadian province code after a place ("Markham, ON"): keep.
-       This means "Remote, USA" and "Toronto or New York" are kept.
-    3. Contains a blocked term (a US city, with no "remote"): skip.
-    4. Anything else (e.g. "London", "Singapore", "United States"): skip,
+    2. Contains a Canadian allowed term or a Canadian province code after a
+       place ("Markham, ON"): keep. "Toronto or New York" is kept.
+    3. Remote ("remote", "anywhere") but only in the US ("Remote in USA",
+       "Remote - United States", "Remote (Austin, TX)": a US marker or a
+       blocked US city): skip, since Canadians usually can't take it.
+       Other remote jobs ("Remote", "Remote, Canada") are kept.
+    4. Contains a blocked term (a US city, with no "remote"): skip.
+    5. Anything else (e.g. "London", "Singapore", "United States"): skip,
        unless ``keep_unmatched`` is True.
     """
     if not isinstance(location, str) or not location.strip():
         return LOCATION_KEEP_EMPTY
     normalised = _normalise_location(location)
-    if any(_contains_term(normalised, term) for term in allow) or CANADIAN_PROVINCE_RE.search(location):
+    matched = [term for term in allow if _contains_term(normalised, term)]
+    place_terms = [t for t in matched if _normalise_location(t.strip()) not in REMOTE_TERMS]
+    if place_terms or CANADIAN_PROVINCE_RE.search(location):
+        return LOCATION_KEEP_ALLOWED
+    if matched:
+        if _is_us_only(location) or any(_contains_term(normalised, term) for term in block):
+            return LOCATION_SKIP_US_REMOTE
         return LOCATION_KEEP_ALLOWED
     if any(_contains_term(normalised, term) for term in block):
         return LOCATION_SKIP_BLOCKED
     return LOCATION_KEEP_UNMATCHED if keep_unmatched else LOCATION_SKIP_UNMATCHED
+
+
+def _is_us_only(location: str) -> bool:
+    """True if the location names the US ("USA", "United States", "U.S.", "US")."""
+    return bool(re.search(r"\b(usa|united states|u\.s\.(a\.)?)", location, re.IGNORECASE)
+                or _US_UPPER_RE.search(location))
+
+
+# Academic terms in titles: "Winter 2026", "Fall 2026", "Summer 2027".
+# Month each term starts (Canadian co-op calendar).
+_TERM_START_MONTH = {"winter": 1, "spring": 5, "summer": 5, "fall": 9, "autumn": 9}
+_TERM_RE = re.compile(r"\b(winter|spring|summer|fall|autumn)\s*'?(20\d\d)\b", re.IGNORECASE)
+
+
+def is_past_term(title: str, now: datetime | None = None) -> bool:
+    """True if every academic term named in ``title`` has already started.
+
+    "Software Co-op (Winter 2026)" in December 2026 is a past term; "Winter
+    2027" isn't. A title naming several terms ("Fall 2026 / Winter 2027") is
+    past only if all of them are. Titles without a term are never past.
+    """
+    terms = _TERM_RE.findall(title or "")
+    if not terms:
+        return False
+    now = now or datetime.now(timezone.utc)
+    current = (now.year, now.month)
+    return all((int(year), _TERM_START_MONTH[season.lower()]) <= current for season, year in terms)
 
 
 def matches_location(

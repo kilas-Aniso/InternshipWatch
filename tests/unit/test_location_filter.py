@@ -38,9 +38,9 @@ def test_remote_is_kept():
     assert matches_location("Remote") is True
 
 
-def test_remote_usa_is_kept():
-    """US remote roles are kept."""
-    assert matches_location("Remote, USA") is True
+def test_remote_usa_is_skipped():
+    """US-only remote roles are skipped (Canadian students usually can't take them)."""
+    assert matches_location("Remote, USA") is False
 
 
 def test_new_york_is_skipped():
@@ -66,8 +66,8 @@ def test_san_francisco_hybrid_is_skipped():
 @pytest.mark.parametrize("location", [
     "Vancouver", "Montreal, QC", "Montréal", "MONTREAL", "Calgary, AB", "Ottawa",
     "Canada", "Remote - Canada", "Waterloo, Ontario", "Toronto, Ontario, Canada",
-    "Anywhere", "Remote (US)", "US Remote", "Remote — North America",
-    "New York or Remote", "San Francisco, CA / Remote",
+    "Anywhere", "Remote — North America", "Remote, EMEA",
+    "Remote in USA; Remote in Canada", "Toronto, ON; Remote in USA",
 ])
 def test_allowed_locations_are_kept(location):
     """Canadian places, remote and anywhere are kept, even alongside a US city."""
@@ -129,8 +129,8 @@ def test_apply_location_filter_counts_and_logs(caplog):
             _job("4", "London"), _job("5", "Remote, USA")]
     with caplog.at_level(logging.INFO, logger="monitor.scheduler"):
         kept = apply_location_filter(jobs, {})
-    assert [j.job_id for j in kept] == ["1", "3", "5"]
-    assert "Location filter: 3 passed, 2 skipped" in caplog.text
+    assert [j.job_id for j in kept] == ["1", "3"]
+    assert "Location filter: 2 passed, 3 skipped" in caplog.text
 
 
 @pytest.mark.parametrize("rules", [None, {"enabled": False}])
@@ -156,3 +156,30 @@ def test_run_check_applies_location_filter_after_keywords(monkeypatch, tmp_path)
            "locations": {}, "storage": {"db_path": str(tmp_path / "j.db")}}
     new = scheduler.run_check(cfg, None)
     assert [j.job_id for j in new] == ["1", "4"]
+
+
+@pytest.mark.parametrize("location", [
+    "Remote (US)", "US Remote", "Remote in USA", "Remote - United States",
+    "Nashville, TN; Remote in USA", "New York or Remote", "San Francisco, CA / Remote",
+    "Remote (Austin, TX)",
+])
+def test_us_only_remote_is_skipped(location):
+    """Remote roles tied only to the US are skipped."""
+    from monitor.filters import LOCATION_SKIP_US_REMOTE
+    assert check_location(location) == LOCATION_SKIP_US_REMOTE
+
+
+@pytest.mark.parametrize("title,past", [
+    ("Software Co-op (Winter 2026)", True),
+    ("Summer 2026 Intern", True),
+    ("Fall 2026 Intern", True),
+    ("Intern (Winter 2027)", False),
+    ("Fall 2026 / Winter 2027 Co-op", False),
+    ("Intern 2027", False),
+    ("Software Engineer Intern", False),
+])
+def test_past_terms(title, past):
+    """A title is a past term only if every term it names has started (as of Dec 2026)."""
+    from datetime import datetime, timezone
+    from monitor.filters import is_past_term
+    assert is_past_term(title, datetime(2026, 12, 2, tzinfo=timezone.utc)) is past
