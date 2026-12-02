@@ -36,7 +36,7 @@
 [x] Create PHASE3_PLAN.md architecture document — Product Manager + Backend Engineer — Done
 [x] Create FastAPI skeleton (api/) — Backend Engineer — Done
 [x] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Done
-[ ] Replace Formspree placeholder ID in website/index.html with the real form ID — Frontend Developer — Status
+[ ] Replace FORMSPREE_PLACEHOLDER in website/index.html with the real Formspree form ID — User — Status
 [x] Align landing-page claims with the product (100+ companies, 10 min interval, Shopify support, 90% stat) — Product Manager — Done
 [x] Update project documentation for Phase 3 — DevOps Engineer — Done
 
@@ -63,3 +63,9 @@
 [x] Full test suite and live smoke test — QA Engineer — Done
 [x] Update PROJECT_PLAN.md and README for Workday, SimplifyJobs, deploy and CI — DevOps Engineer — Done
 
+
+## Go live: website on GitHub Pages, worker in the cloud
+
+[x] Deploy website to GitHub Pages (workflow, 404.html, early-access banner, form _next) — DevOps Engineer — Done
+[x] Fix nav overflowing on narrow phones (≤430px) — Frontend Developer — Done
+[ ] Enable GitHub Pages: Settings → Pages → Source: GitHub Actions — User — Status
