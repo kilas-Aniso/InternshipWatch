@@ -62,8 +62,8 @@ already emailed, which it remembers in its database, run once:
 flyctl ssh console -a internshipwatch-worker -C "python main.py --rebuild-feed"
 ```
 
-This publishes those jobs with their original dates, keeping only the last
-21 days.
+This publishes those jobs with their original dates. Postings that have
+since closed are left out, since the rebuild also fetches what is open now.
 
 ## Good to know
 
