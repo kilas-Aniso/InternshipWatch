@@ -256,3 +256,7 @@ internshipwatch/
 │   └── email.py         # SMTP email alerts
 └── tests/
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
