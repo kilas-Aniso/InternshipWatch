@@ -423,9 +423,10 @@ Links are relative because the site is served under `/internshipwatch/`.
 
 ### Live Internship Feed
 
-After every check that finds and delivers new jobs, the worker writes the
-jobs found in the last 21 days (at most 500, newest first) to a feed file (`feed:` in `config.yaml`; locally that's
-`website/jobs.json`). If `GITHUB_TOKEN` is set, it also commits the update to
+After every check, the worker brings a feed file up to date (`feed:` in
+`config.yaml`; locally that's `website/jobs.json`). It adds newly delivered
+jobs, removes postings that closed and fills in posting dates. The file holds
+every open posting, newest first, up to 1000. If `GITHUB_TOKEN` is set, it also commits the update to
 `website/jobs.json` on GitHub through the API, which redeploys the site. The
 Opportunities page (`opportunities.html`) loads `./jobs.json` and lists every
 **open** internship in a table, newest posting first, filterable by location,

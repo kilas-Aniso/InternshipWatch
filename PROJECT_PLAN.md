@@ -1,311 +1,352 @@
 # InternshipWatch — Project Plan
 
-## Overview
+_Last updated: 2026-12-02. This file describes the project **as it is now**.
+Update it (with README.md and TASKS.md) whenever anything changes._
 
-InternshipWatch is a Python tool that monitors company career pages for new
-internship / co-op postings and sends email alerts when something new appears.
+---
 
-Rather than diffing raw HTML, InternshipWatch uses a **smart scraper** approach: it
-parses the actual job listings (via the Greenhouse and Lever JSON APIs where
-available, falling back to BeautifulSoup HTML parsing), stores each job in
-SQLite, and alerts only on jobs it has never seen before.
+## Start here (picking the project back up)
 
-### Flow
+**What it is:** a monitor for Canadian CS students. Every 20 minutes a worker
+on Fly.io checks company job boards and two community internship lists. It
+emails new Canada/Remote internships to the owner and to website subscribers,
+and publishes every open posting to the website.
+
+**Live right now:**
+
+- Website: https://kilas-aniso.github.io/internshipwatch/
+  - Homepage: hero, the 5 newest postings, email-alert signup.
+  - [Opportunities](https://kilas-aniso.github.io/internshipwatch/opportunities.html):
+    a table of every open internship (262 on 2026-12-02).
+- Worker: Fly.io app `internshipwatch-worker` (Toronto), one machine.
+- Repo: https://github.com/kilas-Aniso/internshipwatch (branch `main`, public).
+
+**First things to do when you come back:**
+
+1. `cd ~/ai-project/internshipwatch && git pull --rebase`. The worker commits
+   `website/jobs.json` on its own, so always pull first.
+2. Check the worker: `flyctl status -a internshipwatch-worker` and
+   `flyctl logs -a internshipwatch-worker`.
+3. Read the **Pending / open** list at the bottom of [TASKS.md](TASKS.md).
+4. **Not deployed yet:** "remove postings once they close" (commit `79feea8`)
+   is on GitHub but not running on Fly. Run `flyctl deploy --ha=false`.
+5. Check the Formspree inbox for new alert signups, then add them to the
+   `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
+   [deploy/subscribers-README.md](deploy/subscribers-README.md)).
+
+**Health check (2026-12-02):** 543 tests pass, and CI and the website deploy
+are green. All 12 enabled boards and both feeds respond, and the live site
+shows no JS or HTTP errors.
+
+---
+
+## How it works
 
 ```
-main.py ──► load config.yaml (+ config.local.yaml) ──► monitor/scheduler.py (APScheduler)
-                                        │  every N minutes
-                                        ▼
-                       for each enabled company (in parallel, ≤8 threads):
-                         monitor/detector.py → pick scraper
-                         scraper/*.py        → get_jobs()   (Workday: headless browser)
-                       alongside: scraper/simplify.py → SimplifyJobs feed
-                       then, on the collected results:
-                         keyword filter      (intern, co-op, ...)   monitor/filters.py
-                         location filter     (Canada / remote)      monitor/filters.py
-                         storage/db.py       → keep only unseen jobs (key or fingerprint)
-                                        │
-                                        ▼
-                         notifier/email.py   → one alert listing all new jobs
+main.py  ──► config.yaml (+ git-ignored config.local.yaml, + env vars)
+   │         flags: --once  --no-email  --log-level  --metrics  --rebuild-feed
+   ▼
+monitor/scheduler.py  (APScheduler, every 20 min, runs once at start)
+   │
+   ├─ company boards, in parallel (≤8 threads): detector.py picks the scraper
+   │     greenhouse.py | lever.py | ashby.py | workday.py (Playwright) | generic.py
+   ├─ feeds, one background thread, one HTTP request each:
+   │     simplify.py   (SimplifyJobs Summer 2027 README, HTML tables)
+   │     community.py  (Canadian Tech Internships 2027 README, Markdown table)
+   │     both skip companies watched directly; community also skips postings
+   │     another source lists (same apply URL, tracking params ignored)
+   ▼
+collect_matching_jobs():
+   keyword filter (intern | internship | co-op | coop | 2027, whole words)
+   location filter (Canadian place / province code / remote; US in-person out)
+   de-dupe within the batch ((source, company, job_id) key and fingerprint)
+   ▼
+run_check():
+   storage/db.py  → which jobs are new (key OR fingerprint not stored yet)
+   quiet start    → a source seen for the first time in a non-empty DB is
+                    recorded and published, not emailed (no 100+ job alert)
+   notifier/email.py → one alert to the owner; if it sends, one separate
+                    email per subscriber (unsubscribe link)
+   record jobs in SQLite (only after the alert succeeds, or alerts are off)
+   monitor/feed.py → sync jobs.json with what is open (add new and missing
+                    open postings, remove closed ones, fill posting dates);
+                    commit it to GitHub through the contents API
+   ▼
+GitHub Pages redeploys → website reads ./jobs.json
 ```
 
-## Tech Stack
+If the alert email fails, the jobs are left unrecorded, so the next check
+retries. No source can break a check: feeds return `[]` on error, and a failed
+board is logged and skipped.
 
-- Python 3.10+
-- `requests` + `beautifulsoup4` for scraping
-- `APScheduler` for scheduling
-- SQLite via the standard-library `sqlite3`
-- `smtplib` for email via Gmail SMTP
-- `PyYAML` for config parsing
+---
 
-## Folder Structure
+## Data sources (status 2026-12-02)
 
-```
-internshipwatch/
-├── main.py
-├── config.yaml
-├── config.local.yaml # git-ignored personal overrides (email address)
-├── pytest.ini
-├── PROJECT_PLAN.md
-├── PHASE3_PLAN.md
-├── TASKS.md
-├── requirements.txt
-├── README.md
-├── scraper/
-│   ├── __init__.py
-│   ├── base.py
-│   ├── greenhouse.py
-│   ├── lever.py
-│   ├── ashby.py
-│   ├── workday.py    # Playwright (headless Chromium)
-│   ├── simplify.py   # SimplifyJobs GitHub feed
-│   └── generic.py
-├── monitor/
-│   ├── __init__.py
-│   ├── detector.py
-│   ├── filters.py    # keyword + location matching (pure functions)
-│   └── scheduler.py
-├── storage/
-│   ├── __init__.py
-│   └── db.py
-├── notifier/
-│   ├── __init__.py
-│   └── email.py
-├── api/          # Phase 3 FastAPI skeleton
-├── website/      # landing page
-├── deploy/       # systemd service + installer (run forever, restart on crash)
-├── .github/workflows/ci.yml   # CI: offline tests on Python 3.11
-└── tests/        # tests/unit/ for newer modules; tests/integration/ = live (opt-in)
-```
+| Source | How | Status | Open internships on the site |
+|---|---|---|---|
+| Canadian Tech Internships 2027 (community repo) | `scraper/community.py`, raw README Markdown | ✅ Working | 160 |
+| SimplifyJobs Summer 2027 | `scraper/simplify.py`, raw README HTML tables | ✅ Working | 94 |
+| Greenhouse boards: Stripe, Khan Academy, StackAdapt, Mercury, Hootsuite | JSON API | ✅ All respond | 6 (all Stripe) |
+| Ashby boards: Cohere, Harvey, Wealthsimple, Lightspeed, Klue, Float, Clearco | JSON API | ✅ All respond | 2 (all Cohere) |
+| Lever: Superhuman | JSON API | ⚪ Disabled (board 404s) | 0 |
+| Shopify (Greenhouse) | — | ⚪ Disabled (custom careers site); covered by SimplifyJobs | — |
+| Workday: RBC, TD, Scotiabank, BMO | Playwright | ⚪ Disabled: Cloudflare bot check (we don't try to bypass it). Their postings arrive through the community repo | — |
 
-## Team Roles
+Most watched boards respond fine but list no Canada/remote internships at
+the moment. The two feeds supply almost everything.
 
-| Role | Owns |
+**Posting dates (`posted_at`):** Greenhouse `first_published`, Lever
+`createdAt`, Ashby `publishedAt`, SimplifyJobs "Age" column (to the day),
+community "Date Posted". Workday and generic give none, so the website shows
+the found date with a `*`.
+
+---
+
+## Website (`website/`, GitHub Pages)
+
+| File | What |
 |---|---|
-| Tech Lead | Architecture, integration, `main.py`, `monitor/scheduler.py`, `config.yaml`, `PROJECT_PLAN.md`, `TASKS.md` |
-| Backend Engineer | `scraper/*.py` (incl. `workday.py`, `simplify.py`), `monitor/detector.py`, `monitor/filters.py`, `api/` |
-| Data Engineer | `storage/db.py`, the SQLite schema, deduplication logic |
-| Platform Engineer | `notifier/email.py`, SMTP setup, email formatting |
-| DevOps Engineer | `requirements.txt`, `README.md`, folder scaffolding, `deploy/`, `.github/workflows/` |
-| QA Engineer | `tests/` for every module once built |
-| Frontend Developer | `website/` |
-| Product Manager | `PHASE3_PLAN.md`, roadmap and priorities |
+| `index.html` | Nav (Opportunities · Get Alerts), hero "Canada & Remote internships, updated every 20 minutes", preview of the 5 newest postings (hidden when the feed is empty), signup (Formspree `mnpdezwp`, AJAX + no-JS fallback), footer with GitHub link |
+| `opportunities.html` | "Canada & Remote Internships — Winter/Summer 2027"; "N open internships"; filters: Location (All/Canada/Remote), Posted (Any time/Last 7 days), Source (All/Greenhouse/Lever/Ashby/SimplifyJobs/Community) with counts; table Company · Role · Location · Date Posted · Apply; alternating rows, sticky header, scrolls sideways on phones; up to 1000 rows |
+| `assets/jobs.js` | Shared loader: fetches `./jobs.json`, validates entries (http(s) URLs only, rendered as text), sorts by posting date, Canada/Remote detection (cities, province codes) |
+| `assets/site.css` | All styles. Navy `#080B1A`, indigo `#5B6BF8`, lavender `#A5AFFF`; Space Grotesk + Inter |
+| `jobs.json` | **Written by the worker; never edit it by hand.** Fields: title, company, location, url, source, posted_at, found_at |
+| `internships.html` | Redirects to opportunities.html (old links) |
+| `404.html` | Redirects to the homepage |
 
-Engineers only edit the files they own.
+Links are relative because Pages serves the site under `/internshipwatch/`.
+`deploy-website.yml` deploys on every push that touches `website/`, including
+the worker's feed commits.
 
-## Interface Contract
+---
 
-All modules must match these signatures so they integrate without changes.
-Imports are absolute from the project root (for example `from scraper.base import Job`).
-
-### `scraper/base.py` (Backend)
-
-```python
-@dataclass(frozen=True)
-class Job:
-    job_id: str        # stable ID from the source (API id, or URL for generic)
-    title: str
-    company: str
-    location: str      # "" if unknown
-    url: str           # absolute link to the posting
-    source: str        # "greenhouse" | "lever" | "generic"
-
-class BaseScraper(ABC):
-    source: str  # class attribute
-    def __init__(self, company: str, url: str, timeout: int = 15) -> None: ...
-    @abstractmethod
-    def get_jobs(self) -> list[Job]: ...
-```
-
-Scrapers raise `ScraperError` (defined in `base.py`) on network or parse failure.
-They return **all** listings; keyword filtering happens in the scheduler.
-
-### `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/ashby.py`, `scraper/generic.py` (Backend)
-
-`GreenhouseScraper`, `LeverScraper`, `AshbyScraper` and `GenericScraper` subclass `BaseScraper`.
-
-- Greenhouse: `https://boards.greenhouse.io/<token>` or `https://job-boards.greenhouse.io/<token>`
-  → `https://boards-api.greenhouse.io/v1/boards/<token>/jobs`
-- Lever: `https://jobs.lever.co/<company>` → `https://api.lever.co/v0/postings/<company>?mode=json`
-- Ashby: `https://jobs.ashbyhq.com/<org>` → `https://api.ashbyhq.com/posting-api/job-board/<org>`;
-  job IDs are `ashby:<org>:<id>`
-- Generic: fetch the HTML and heuristically extract `<a>` links that look like job postings.
-
-### `monitor/detector.py` (Backend)
-
-```python
-def detect_platform(url: str) -> str: ...   # "greenhouse" | "lever" | "ashby" | "workday" | "generic"
-def get_scraper(company: str, url: str, timeout: int = 15,
-                keywords: Iterable[str] | None = None) -> BaseScraper: ...
-```
-
-`keywords` are passed to scrapers that search by keyword themselves (Workday).
-
-### `scraper/workday.py` (Backend)
-
-`WorkdayScraper(company, url, timeout=15, keywords=None)` drives headless
-Chromium via Playwright (imported lazily; optional dependency). It runs one
-`?q=<keyword>` search per keyword, keeps titles that match the keywords, and
-uses ids of the form `workday:<tenant>:<title-slug>[:<requisition-id>]`. If
-listings don't load within 15s it logs a warning and returns `[]`. It does
-not try to bypass bot checks. As of 2026-12, the bank boards (RBC, TD,
-Scotiabank, BMO) all serve a Cloudflare challenge, so they are
-`enabled: false` in config.
-
-### `scraper/simplify.py` (Backend)
-
-```python
-def parse_simplify_readme(text: str) -> list[Job]: ...
-def fetch_simplify_jobs(url, timeout=15, keywords=None, location_rules=None) -> list[Job]: ...
-```
-
-Parses the HTML tables in a SimplifyJobs README (one row per posting; `↳`
-continues the company above; closed 🔒 rows skipped). Ids are
-`simplify:<company-slug>:<title-slug>`. The scheduler fetches it alongside
-the company scrapes when `sources.simplify` is true, and drops postings from
-companies already watched directly (and enabled).
-
-### `monitor/filters.py` (Backend)
-
-```python
-def matches_keywords(title: str, keywords: Iterable[str]) -> bool: ...
-def check_location(location, allow=..., block=..., keep_unmatched=False) -> str: ...
-def matches_location(location, allow=..., block=..., keep_unmatched=False) -> bool: ...
-```
-
-These are pure functions shared by the scheduler and the scrapers, and
-re-exported from `monitor.scheduler`.
-
-### `storage/db.py` (Data Engineer)
-
-```python
-class JobDatabase:
-    def __init__(self, db_path: str) -> None: ...   # opens the connection and creates the schema
-    def job_exists(self, job: Job) -> bool: ...
-    def insert_job(self, job: Job) -> bool: ...     # True if inserted, False if duplicate
-    def filter_new_jobs(self, jobs: list[Job]) -> list[Job]: ...  # inserts unseen jobs, returns them
-    def close(self) -> None: ...
-    # also usable as a context manager
-
-def make_fingerprint(company: str, title: str, location: str | None = "") -> str | None: ...
-```
-
-A job is a duplicate if its key `(source, company, job_id)` **or** its
-fingerprint (lowercase `company + title + location`, alphanumerics only) is already
-stored. Both are UNIQUE in the schema. Older databases gain the nullable
-`fingerprint` column automatically on open.
-
-### `notifier/email.py` (Platform Engineer)
-
-```python
-class EmailNotifier:
-    def __init__(self, smtp_host: str, smtp_port: int, sender: str,
-                 password: str, recipients: list[str]) -> None: ...
-    @classmethod
-    def from_config(cls, email_cfg: dict) -> "EmailNotifier": ...
-    def build_message(self, jobs: list[Job]) -> EmailMessage: ...
-    def send_alert(self, jobs: list[Job]) -> bool: ...  # no-op returning False if jobs is empty
-```
-
-`from_config` reads the `email:` section of `config.yaml`. If the environment
-variable `INTERNSHIPWATCH_EMAIL_PASSWORD` is set, it overrides `email.password`, so the
-secret does not have to live in the file.
-
-## Config (`config.yaml`)
-
-```yaml
-companies:
-  - name: Example Co
-    url: https://boards.greenhouse.io/example
-    platform: greenhouse      # informational; mismatches with the URL are logged
-    enabled: true             # false = keep listed but skip
-keywords: [intern, internship, co-op, "2027"]
-locations:                  # applied after keywords; omit to disable
-  allow: [canada, remote, toronto, ...]
-  block: [new york, san francisco, ...]
-  keep_unmatched: false
-sources:
-  simplify: true
-  simplify_url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md
-schedule:
-  interval_minutes: 20
-  run_on_start: true
-storage:
-  db_path: internshipwatch.db
-request_timeout: 15
-email:
-  enabled: true
-  smtp_host: smtp.gmail.com
-  smtp_port: 587
-  sender: ""
-  password: ""          # Gmail App Password; or set INTERNSHIPWATCH_EMAIL_PASSWORD
-  recipients: []
-```
-
-## Rules
-
-- Every module, class and public function has a docstring.
-- No credentials in code or in the repo. The email password comes from
-  `INTERNSHIPWATCH_EMAIL_PASSWORD` (from `/etc/internshipwatch/env` under
-  systemd); personal settings live in the git-ignored `config.local.yaml`.
-- Tests are offline by default; live checks are `@pytest.mark.integration`.
-- `TASKS.md` is updated immediately after every completed task.
-
-## Phase 3: Hosted SaaS
-
-Next concrete steps (tracked in TASKS.md): set up a Supabase project for
-auth and the database; create the `users` and `user_companies` tables; have
-the worker read each user's config from Supabase instead of `config.yaml`;
-build the Next.js dashboard (sign up, company picker, keywords) and connect
-it to Supabase auth; point internshipwatch.io at Vercel.
-
-
-Phase 1 (this document: the local, self-hosted tool) is **complete**. Phase 3
-turns it into a hosted service: users sign up on the website, manage
-companies and keywords in a dashboard, and a cloud worker monitors and emails
-them. Planned stack: Next.js on Vercel, a FastAPI backend, Supabase (Postgres
-and auth), and an APScheduler worker.
-
-The scrapers, detector, keyword matching, parallel fetcher, fingerprint and
-email notifier are reused as a library.
-
-**→ Full architecture, schema, milestones and costs: [PHASE3_PLAN.md](PHASE3_PLAN.md)**
-
-Progress so far:
-
-- `api/`: FastAPI skeleton (`/health` works; the company and keyword routes are stubs returning 501)
-- `website/`: homepage (live preview + email-alert signup) and the Opportunities table
-
-## Running Unattended (deploy/)
-
-`deploy/install.sh` (run with sudo) installs a systemd service that starts
-InternshipWatch on boot, restarts it 30s after a crash (at most 5 times in
-10 minutes, and never for config errors), and logs to the journal. The
-password lives in root-only `/etc/internshipwatch/env`. See
-[deploy/README.md](deploy/README.md).
-
-## Production (live since 2026-12-02)
+## Production
 
 | Piece | Where | Details |
 |---|---|---|
-| Worker | Fly.io app `internshipwatch-worker`, region `yyz` (Toronto) | One shared-cpu-1x / 256 MB machine running `python main.py --metrics`; Fly health check on `/health` (port 9091, private); deployed with `flyctl deploy --ha=false` |
-| Database | Fly volume `internshipwatch_data` | 1 GB, encrypted, daily snapshots, mounted at `/app/data` (`INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`) |
-| Secrets | `fly secrets` | `INTERNSHIPWATCH_EMAIL_PASSWORD`, `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`; never in the image or the repo |
-| Schedule | `config.yaml` | Every 20 minutes (`schedule.interval_minutes: 20`); changing it needs a redeploy |
-| Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch, deployed by `.github/workflows/deploy-website.yml` on pushes that touch `website/` |
-| Alert signups | Formspree form `mnpdezwp` | The owner adds signups to the `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret; the worker emails each one (Phase 3 automates this with Supabase) |
+| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 256 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private); deploy with `flyctl deploy --ha=false` |
+| Database | Fly volume `internshipwatch_data` at `/app/data` | `INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`, `INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json`; 1 GB, daily snapshots |
+| Secrets (`fly secrets`) | never in repo or image | `INTERNSHIPWATCH_EMAIL_PASSWORD` (16-letter Gmail App Password), `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`, `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write), `INTERNSHIPWATCH_SUBSCRIBERS` (comma-separated signups) |
+| Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch/ |
+| Signups | Formspree form `mnpdezwp` | Formspree emails the owner each signup; the owner copies it into `INTERNSHIPWATCH_SUBSCRIBERS` |
+| CI | `.github/workflows/ci.yml` | Offline tests on Python 3.11, plus a Docker build that checks the image has no secrets and runs tests, Chromium and `/health` inside it. Ignores pushes that only change `jobs.json`; can be run by hand (`workflow_dispatch`) |
 
-Day-to-day (flyctl is installed at `~/.fly/bin/flyctl`):
+**Commands** (flyctl lives at `~/.fly/bin/flyctl`):
 
 ```bash
-flyctl logs -a internshipwatch-worker          # live log
-flyctl status -a internshipwatch-worker        # machine + health check
-flyctl deploy --ha=false                       # after changing code or config.yaml
-flyctl scale count 0 / 1                       # pause / resume
+flyctl status -a internshipwatch-worker                 # machine + health check
+flyctl logs -a internshipwatch-worker                   # live log
+flyctl deploy --ha=false                                # after ANY change to code or config.yaml
+flyctl secrets set -a internshipwatch-worker NAME=value # restarts the worker
+flyctl ssh console -a internshipwatch-worker -C "python main.py --rebuild-feed"   # rebuild jobs.json from the DB
+flyctl scale count 0 / 1 -a internshipwatch-worker      # pause / resume
+
+.venv/bin/python -m pytest tests/ -q --ignore=tests/integration   # tests (python3 only on this machine)
+python main.py --once --no-email --log-level DEBUG                # one local check, no email
 ```
 
-## Continuous Integration
+For a local test run that touches neither the repo's `jobs.json` nor the local
+DB, set `INTERNSHIPWATCH_DB_PATH` and `INTERNSHIPWATCH_FEED_PATH` to temporary
+paths and unset `GITHUB_TOKEN`.
 
-`.github/workflows/ci.yml` runs the offline test suite on Python 3.11 for
-every push and pull request to `main`, and writes a pass/fail table to the
-job summary.
+Other ways to run it: Docker ([deploy/docker-README.md](deploy/docker-README.md))
+or systemd on a Linux machine ([deploy/README.md](deploy/README.md), not
+installed anywhere).
+
+---
+
+## Folder structure
+
+```
+internshipwatch/
+├── main.py                 # entry point, flags, env overrides, config loading
+├── config.yaml             # companies, keywords, locations, sources, schedule, feed, email
+├── config.local.yaml       # git-ignored personal overrides (email address)
+├── scraper/
+│   ├── base.py             # Job dataclass, BaseScraper, ScraperError, to_utc_iso, USER_AGENT
+│   ├── greenhouse.py  lever.py  ashby.py  workday.py  generic.py
+│   ├── simplify.py         # SimplifyJobs feed
+│   └── community.py        # Canadian Tech Internships 2027 feed
+├── monitor/
+│   ├── detector.py         # URL → platform → scraper; FEED_SOURCES note
+│   ├── filters.py          # keyword + location matching (pure functions)
+│   ├── scheduler.py        # collect_matching_jobs, run_check, quiet start, feeds
+│   ├── feed.py             # jobs.json: merge, open/closed sync, GitHub publish
+│   └── health.py           # /health and /metrics server
+├── storage/db.py           # SQLite jobs table, key + fingerprint dedupe
+├── notifier/email.py       # owner alert + per-subscriber emails
+├── website/                # GitHub Pages site (see above)
+├── api/                    # Phase 3 FastAPI skeleton (/health only)
+├── deploy/                 # Fly, Docker, systemd, GitHub token, subscriber guides
+├── Dockerfile  docker-compose.yml  fly.toml  .env.example
+├── .github/workflows/      # ci.yml, deploy-website.yml
+└── tests/                  # 543 offline tests; tests/integration = live (opt-in)
+```
+
+---
+
+## Interfaces (keep these stable)
+
+```python
+# scraper/base.py
+@dataclass(frozen=True)
+class Job:
+    job_id: str; title: str; company: str; location: str; url: str
+    source: str   # greenhouse | lever | ashby | workday | generic | simplify | community
+    posted_at: str | None = None   # UTC "YYYY-MM-DDTHH:MM:SSZ"; NOT part of equality/hash
+def to_utc_iso(value) -> str | None        # ISO strings, epoch s/ms, datetimes → UTC "Z"
+
+# scrapers: BaseScraper(company, url, timeout=15).get_jobs() -> list[Job]; raise ScraperError
+# monitor/detector.py
+def detect_platform(url) -> str; def get_scraper(company, url, timeout=15, keywords=None)
+# feeds (called by the scheduler directly, never via detect_platform)
+def fetch_simplify_jobs(url, timeout=15, keywords=None, location_rules=None) -> list[Job]  # may raise ScraperError
+def fetch_community_repo(url, timeout=10, keywords=DEFAULT_KEYWORDS, location_rules=None) -> list[Job]  # never raises
+# monitor/filters.py
+def matches_keywords(title, keywords) -> bool          # whole word, case-insensitive
+def matches_location(location, allow, block, keep_unmatched) -> bool
+# monitor/scheduler.py
+def collect_matching_jobs(config) -> list[Job]; def run_check(config, notifier) -> list[Job]
+# monitor/feed.py
+def update_feed(config, new_jobs, now=None, current_jobs=None)   # never raises
+def rebuild_feed(config, jobs_with_times, current_jobs=None) -> int
+class OpenPostings   # current open postings; decides open / closed / unknown per entry
+# storage/db.py
+class JobDatabase: job_exists, insert_job, filter_new_jobs, count, sources, get_jobs_with_first_seen
+# notifier/email.py
+class EmailNotifier: from_config, build_message, send_alert, send_to_subscribers
+```
+
+**Ids:** `ashby:<org>:<id>`, `workday:<tenant>:<slug>[:<req>]`,
+`simplify:<company>:<title>`, `community:<company>:<role>`; Greenhouse and
+Lever use their API ids.
+
+**Duplicates:** a job counts as already seen if its `(source, company, job_id)` key
+**or** its fingerprint (company + title + location, lowercase alphanumerics)
+is stored.
+
+**Location rule:** a location is kept if it contains an `allow` term (Canadian
+place, "remote", "anywhere") or a Canadian province code after a place
+(`, ON`, `, QC`, …; matched case-sensitively). It is skipped if it contains a
+`block` term (US cities). Anything else is skipped unless `keep_unmatched` is
+true. An empty location is kept.
+
+**Feed rules** (`monitor/feed.py`):
+
+- Every check passes all currently matching postings.
+- A posting is **closed**, and removed, when its source answered this check
+  but no longer lists it. A source here means a whole feed, or one company's
+  board.
+- If a source returned nothing, for example because it failed to load, its
+  postings stay for up to `max_age_days` (21) after they were found.
+- Open postings missing from the file are added back.
+- The file is sorted by posting date (else found date), up to 1000 entries.
+- Commit messages read `chore: update job feed (+N, -M closed)`.
+
+---
+
+## Config (`config.yaml`, abridged)
+
+```yaml
+companies:  [{name, url, platform, enabled}]     # 18 listed, 12 enabled
+keywords:   [intern, internship, co-op, coop, "2027"]
+locations:  {allow: [canada, remote, toronto, ...], block: [new york, ...], keep_unmatched: false}
+sources:
+  simplify: true        # + simplify_url
+  community: true       # + community_url
+schedule:   {interval_minutes: 20, run_on_start: true}
+feed:       {enabled: true, path: website/jobs.json, max_entries: 1000, max_age_days: 21,
+             github_repo: kilas-Aniso/internshipwatch, github_path: website/jobs.json, github_branch: main}
+storage:    {db_path: internshipwatch.db}
+request_timeout: 15
+email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "", password: "", recipients: []}
+```
+
+**Environment overrides:** `INTERNSHIPWATCH_EMAIL_PASSWORD`, `_EMAIL_SENDER`,
+`_EMAIL_RECIPIENTS`, `_SUBSCRIBERS`, `_DB_PATH`, `_FEED_PATH`, plus
+`GITHUB_TOKEN` and `LOG_LEVEL`.
+
+---
+
+## Rules (how we work)
+
+- Every module, class and public function has a docstring.
+- No credentials in code or in the repo; it is **public**. Secrets live only
+  in env vars or `fly secrets`. Before every push, check the staged diff for
+  personal email addresses.
+- Tests are offline (HTTP and SMTP mocked); live checks are marked
+  `@pytest.mark.integration`.
+- **Commit and push after every change** without asking. Always
+  `git pull --rebase` first, because the worker commits `jobs.json`.
+- **Never write the literal CI-skip marker in a commit message.** GitHub
+  then skips *every* workflow, including the website deploy.
+- **Keep the docs current after every change:** PROJECT_PLAN.md (this file),
+  README.md and TASKS.md (`[x] Task — Owner — Done` / `[ ] Task — Owner — Status`).
+- Don't try to bypass bot checks (Cloudflare on the Workday banks).
+- Website copy must be true: no claims the product can't back up.
+
+## Team roles
+
+| Role | Owns |
+|---|---|
+| Tech Lead | Architecture, `main.py`, `monitor/scheduler.py`, `config.yaml`, docs |
+| Backend Engineer | `scraper/`, `monitor/detector.py`, `filters.py`, `feed.py`, `api/` |
+| Data Engineer | `storage/db.py`, schema, dedupe |
+| Platform Engineer | `notifier/email.py` |
+| DevOps Engineer | Docker, Fly, CI, `deploy/` |
+| Frontend / Main Engineer | `website/` |
+| QA Engineer | `tests/`, live-site checks |
+| Product Manager | `PHASE3_PLAN.md`, priorities |
+
+---
+
+## History (what was built, in order)
+
+1. **Phase 1, local tool:** Greenhouse/Lever/generic scrapers, SQLite dedupe,
+   Gmail alerts, APScheduler, config, tests. Then Ashby, parallel fetching,
+   the cross-source fingerprint, and the location filter.
+2. **More sources:** the Workday scraper (Playwright; banks disabled because
+   of Cloudflare), the SimplifyJobs feed, more Canadian companies, and
+   `config.local.yaml`.
+3. **Self-running:** a systemd service, GitHub Actions CI, and a Docker
+   image with an in-image test job.
+4. **Go live, 2026-12-02:**
+   - Fly.io worker with a volume, secrets and the `/health` and `/metrics`
+     endpoints.
+   - Website on GitHub Pages.
+   - Formspree signup.
+   - Email fixed by setting a 16-letter App Password.
+   - Check interval set to 20 minutes.
+5. **Live feed:**
+   - The worker publishes `jobs.json` through the GitHub API.
+   - The site became a homepage plus the Opportunities table.
+   - `--rebuild-feed` backfilled the first 101 jobs.
+6. **Posting dates:**
+   - Each source's real posting date is recorded and backfilled into
+     existing feed entries.
+   - The table shows a "Date Posted" column.
+7. **Website rewrite and real alerts:**
+   - The homepage became hero, live preview and signup.
+   - Opportunities became a dense table with an Apply column.
+   - Subscribers get their own emails (`INTERNSHIPWATCH_SUBSCRIBERS`).
+8. **Community repo source:**
+   - `scraper/community.py` added.
+   - Postings another source already lists (same apply URL) are skipped.
+   - Quiet start for new sources.
+   - Canadian province codes count in the location filter, which added
+     Markham, Kanata and others.
+9. **Open postings:**
+   - The site shows every open internship.
+   - Closed postings are removed on each check.
+   - A "Last 7 days" filter was added.
+   - Live QA covered every source.
+
+## Phase 3: hosted multi-user version (next)
+
+Supabase (auth + Postgres), a worker that reads each user's companies and
+keywords from Supabase, a Next.js dashboard on Vercel, and the custom domain
+internshipwatch.io. This also automates the manual subscriber list (signups
+stored in a table, one-click unsubscribe). Full design:
+[PHASE3_PLAN.md](PHASE3_PLAN.md). `api/` has a FastAPI skeleton (only
+`/health` works).

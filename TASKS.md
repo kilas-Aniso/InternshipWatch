@@ -26,9 +26,7 @@
 [x] Add cross-source deduplication fingerprint to SQLite — Backend Engineer — Done
 [x] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Done
 [x] Fix Shopify and Superhuman sources (disabled; now covered by the SimplifyJobs feed) — Backend Engineer — Done
-[ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
 [x] Add location to the dedup fingerprint (same title in several cities stays distinct) — Backend Engineer — Done
-[ ] Decide policy for yearly reposts (same company/title/location is still suppressed forever) — Product Manager — Status
 [x] Add location filter (Canada + remote only; skip US in-person) with config section and tests — Backend Engineer — Done
 
 ## Phase 3 foundations
@@ -40,7 +38,7 @@
 [x] Align landing-page claims with the product (100+ companies, 10 min interval, Shopify support, 90% stat) — Product Manager — Done
 [x] Update project documentation for Phase 3 — DevOps Engineer — Done
 
-## Phase 3 milestones (upcoming — see PHASE3_PLAN.md)
+## Phase 3 milestones (original plan in PHASE3_PLAN.md; current next steps are in "Phase 3: hosted multi-user version" below)
 
 [ ] Milestone 1: FastAPI backend with /auth (Supabase), /companies CRUD, /keywords CRUD — Backend Engineer — Status
 [ ] Milestone 2: Next.js dashboard (sign up, add companies, add keywords, view recent matches) — Frontend Developer — Status
@@ -52,14 +50,11 @@
 
 [x] Add Playwright Workday scraper (scraper/workday.py, detector, tests) — Backend Engineer — Done
 [x] Move personal settings to git-ignored config.local.yaml; add per-company enabled flag — Backend Engineer — Done
-[ ] Workday boards (RBC, TD, Scotiabank, BMO) answer with a Cloudflare bot check; find a sanctioned data source — Product Manager — Status
 [x] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Done
 [x] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Done
-[ ] Install the service on this machine: sudo deploy/install.sh, add password, start — User — Status
+[x] Install the systemd service on this machine — User — Not needed (the worker runs on Fly.io)
 [x] Add GitHub Actions CI workflow — DevOps Engineer — Done
-[ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Status
 [x] Add more Canadian tech companies to config.yaml (Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco) — Backend Engineer — Done
-[ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
 [x] Full test suite and live smoke test — QA Engineer — Done
 [x] Update PROJECT_PLAN.md and README for Workday, SimplifyJobs, deploy and CI — DevOps Engineer — Done
 
@@ -122,27 +117,49 @@
 [x] Feed window raised to 21 days to match the Opportunities page — Backend Engineer — Done
 [x] python main.py --rebuild-feed: backfill jobs.json from jobs already in the database — Backend Engineer — Done
 [x] Deploy and run the backfill on Fly (the first 101 jobs were emailed before the feed existed) — User — Done (101 jobs published; token needed Contents: Read and write)
+
+## Posting dates
+
 [x] Record real posting dates (posted_at): Greenhouse first_published, Lever createdAt, Ashby publishedAt, SimplifyJobs Age — Backend Engineer — Done
-[x] Opportunities: "Date Posted" column; filter (3 weeks) and sort by posting date, found date (*) as fallback — Main Engineer — Done
+[x] Opportunities: "Date Posted" column, sorted by posting date, found date (*) as fallback — Main Engineer — Done
 [x] Worker fills in posting dates for existing feed entries on its next check (one commit) — Backend Engineer — Done
-[ ] Deploy the worker so it records posting dates (flyctl deploy --ha=false) — User — Status
-[x] Website rewrite: homepage (hero, live 5-job preview hidden when empty, alert signup) — Main Engineer — Done
-[x] Website rewrite: Opportunities table (Company | Role | Location | Date Posted | Apply), filters, row count, empty state — Main Engineer — Done
+[x] Deploy the worker so it records posting dates — User — Done (feed commit "posting dates" on 2026-12-02)
+
+## Website rewrite and subscriber alerts
+
+[x] Homepage: hero, live 5-job preview (hidden when empty), alert signup, footer; waitlist/stats/how-it-works removed — Main Engineer — Done
+[x] Opportunities table (Company | Role | Location | Date Posted | Apply), filters with counts, row count, empty state — Main Engineer — Done
 [x] Shared feed loader website/assets/jobs.js; site.css rewritten (alternating rows, sticky header, horizontal scroll on mobile) — Main Engineer — Done
-[x] Subscriber alerts: INTERNSHIPWATCH_SUBSCRIBERS, one email per subscriber, unsubscribe link + List-Unsubscribe — Backend Engineer — Done
-[x] QA: empty-state preview hidden, row counts, all 15 filter combinations, mobile 375px, signup (mocked) — QA — Done
-[ ] Deploy the worker with subscriber alerts (flyctl deploy --ha=false) — User — Status
-[ ] Add signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
-[x] scraper/community.py: Canadian Tech Internships 2027 repo (badge links, ↳ rows, closed/issue links skipped, Date Posted) — Backend Engineer — Done
-[x] Scheduler: community feed each check; skip companies watched directly and postings another source already lists (same apply URL) — Backend Engineer — Done
+[x] Subscriber alerts: INTERNSHIPWATCH_SUBSCRIBERS, one email per subscriber, unsubscribe link + List-Unsubscribe, 400/check cap — Backend Engineer — Done
+[x] QA: empty-state preview hidden, row counts, all 15 filter combinations, mobile 375px, signup (mocked) — QA Engineer — Done
+[x] Deploy the worker with subscriber alerts — User — Done
+
+## Community repo source (Canadian Tech Internships 2027)
+
+[x] scraper/community.py: badge links, ↳ rows, closed/issue links skipped, emoji/markdown stripped, Date Posted — Backend Engineer — Done
+[x] Scheduler: community feed each check; skip companies watched directly and postings another source lists (same apply URL) — Backend Engineer — Done
 [x] Quiet start: a newly enabled source's existing postings are recorded and published, not emailed — Backend Engineer — Done
 [x] Location filter: Canadian province codes count as Canada (Markham, ON; Kanata, ON; Longueuil, QC; ...) — Backend Engineer — Done
 [x] Opportunities: "Community" source filter; footer credits the community repo — Frontend — Done
 [x] tests/test_community_scraper.py (61 tests); live --once run: 160 community jobs alongside SimplifyJobs/Greenhouse/Ashby — QA Engineer — Done
-[ ] Deploy the worker so the community source goes live (flyctl deploy --ha=false) — User — Status
+[x] Deploy the worker so the community source goes live — User — Done (feed commit "+160" on 2026-12-02)
+
+## Open postings only
+
 [x] Feed holds every OPEN posting: closed ones (no longer listed by a source that answered) removed each check; missing open ones added; cap 1000 — Backend Engineer — Done
 [x] Opportunities/homepage: no 3-week cutoff; "Posted: Any time | Last 7 days" filter; footer says closed postings are removed — Frontend — Done
-[x] QA live site + every source: all 12 enabled boards and both feeds respond; page shows 262 open internships, no JS/HTTP errors; sampled apply links resolve — QA Engineer — Done
-[ ] Deploy the worker so closed postings start being removed (flyctl deploy --ha=false) — User — Status
-[ ] Find more Canadian boards: most watched boards (Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco, Khan Academy) list 0 Canada/remote internships right now — Backend Engineer — Open
+[x] QA live site + every source: all 12 enabled boards and both feeds respond; 262 open internships, no JS/HTTP errors; sampled apply links resolve — QA Engineer — Done
+[x] Rewrite PROJECT_PLAN.md as a current-state handbook ("Start here", sources status, production, rules, history) — Tech Lead — Done
+
+## Pending / open (start here)
+
+[ ] Deploy the worker so closed postings start being removed (flyctl deploy --ha=false) — User — Not deployed yet
+[ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
+[ ] Find more Canadian company boards: Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco and Khan Academy list 0 Canada/remote internships right now — Backend Engineer — Open
 [ ] Lever has no enabled company (Superhuman disabled), so the Lever filter is always 0: add a Lever board or hide the pill — Backend Engineer — Open
+[ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Open
+[ ] Workday banks (RBC, TD, Scotiabank, BMO): Cloudflare bot check; find a sanctioned data source (their postings come via the community repo meanwhile) — Product Manager — Open
+[ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
+[ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Open
+[ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Open
+[ ] Phase 3: Supabase, users/user_companies tables, worker reads Supabase, Next.js dashboard + auth, internshipwatch.io — see "Phase 3" above — Open
