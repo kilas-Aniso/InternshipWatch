@@ -3,19 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Opportunities · InternshipWatch</title>
-<meta name="description" content="Canada and Remote internships found in the last 3 weeks, updated every 20 minutes by InternshipWatch.">
+<title>Canada & Remote Internships 2027 · InternshipWatch</title>
+<meta name="description" content="Every Canada and Remote internship posted in the last 3 weeks, updated every 20 minutes.">
 <meta name="theme-color" content="#080B1A">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080B1A'/%3E%3Cpath d='M16 5.5a1.75 1.75 0 0 1 1.75 1.75v.55A7 7 0 0 1 23 14.6v4.4l2.1 3.3a1 1 0 0 1-.85 1.53H7.75a1 1 0 0 1-.85-1.53L9 19v-4.4a7 7 0 0 1 5.25-6.8v-.55A1.75 1.75 0 0 1 16 5.5Z' fill='%235B6BF8'/%3E%3Cpath d='M13 25.2h6a3 3 0 0 1-6 0Z' fill='%23A5AFFF'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-
-<!-- Reusable icons -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="bell" viewBox="0 0 24 24">
     <path d="M12 2.5a1.4 1.4 0 0 1 1.4 1.4v.47A5.6 5.6 0 0 1 17.6 9.8v3.6l1.72 2.68a.8.8 0 0 1-.67 1.23H5.35a.8.8 0 0 1-.67-1.23L6.4 13.4V9.8a5.6 5.6 0 0 1 4.2-5.43V3.9A1.4 1.4 0 0 1 12 2.5Z" fill="#5B6BF8"/>
@@ -30,13 +28,12 @@
   <div class="wrap">
     <nav aria-label="Main">
       <a class="logo" href="./" aria-label="InternshipWatch home">
-        <svg width="28" height="28" aria-hidden="true"><use href="#bell"/></svg>
+        <svg width="26" height="26" aria-hidden="true"><use href="#bell"/></svg>
         <span class="logo-text">InternshipWatch</span>
       </a>
       <ul class="nav-links">
-        <li class="nav-home"><a class="nav-link" href="./">Home</a></li>
         <li><a class="nav-link" href="opportunities.html" aria-current="page">Opportunities</a></li>
-        <li><a class="btn btn-primary btn-sm" href="./#waitlist">Join Waitlist</a></li>
+        <li><a class="btn btn-primary btn-sm" href="./#signup">Get Alerts</a></li>
       </ul>
     </nav>
   </div>
@@ -45,12 +42,12 @@
 <main id="main">
   <section class="page-head">
     <div class="wrap">
-      <h1>Opportunities</h1>
-      <p class="section-lede">Canada and Remote internships · Updated every 20 minutes</p>
+      <h1>Canada &amp; Remote Internships — Winter/Summer 2027</h1>
+      <p class="page-meta">Updated every 20 minutes · <span id="opp-count">Loading…</span></p>
     </div>
   </section>
 
-  <section class="feed-section" aria-label="Internship listings">
+  <section aria-label="Internship listings">
     <div class="wrap">
       <div class="filters" id="filters" role="group" aria-label="Filter internships" hidden>
         <fieldset class="filter-group" data-filter="location">
@@ -69,130 +66,72 @@
         </fieldset>
       </div>
 
-      <p class="feed-meta" id="feed-status" aria-live="polite"></p>
+      <div class="table-wrap" id="opp-table" hidden>
+        <table class="jobs">
+          <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Location</th><th scope="col" aria-sort="descending">Date Posted</th><th scope="col"><span class="skip">Apply</span></th></tr></thead>
+          <tbody id="opp-body"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="opp-empty" hidden></p>
 
-      <table class="opp-table" id="opp-table" hidden>
-        <thead>
-          <tr>
-            <th scope="col">Company</th>
-            <th scope="col">Role</th>
-            <th scope="col">Location</th>
-            <th scope="col">Source</th>
-            <th scope="col" aria-sort="descending">Date Posted</th>
-          </tr>
-        </thead>
-        <tbody id="opp-body"></tbody>
-      </table>
-      <p class="feed-empty" id="opp-empty" hidden></p>
-
-      <p class="opp-note">This list is updated automatically every 20 minutes. New postings are added as soon as the worker finds them.<span id="opp-found-note" hidden> * Posting date not provided by the source; date found shown instead.</span></p>
+      <p class="page-note">This list updates automatically every 20 minutes. Sources: Greenhouse, Lever, Ashby and SimplifyJobs.<span id="found-note" hidden> * Date found (the source doesn't publish a posting date).</span></p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap foot">
-    <p>InternshipWatch · Built for Canadian students · © 2026</p>
-    <a href="https://github.com/kilas-Aniso/internshipwatch" target="_blank" rel="noopener">
-      <svg width="16" height="16" aria-hidden="true"><use href="#gh"/></svg>
-      GitHub
-    </a>
+    InternshipWatch · For Canadian CS students · © 2026 · <a href="https://github.com/kilas-Aniso/internshipwatch" target="_blank" rel="noopener">GitHub</a>
   </div>
 </footer>
 
+<script src="assets/jobs.js"></script>
 <script>
-// Opportunities: loads ./jobs.json (written by the worker) into a filterable table.
 (function () {
   "use strict";
+  var IW = window.InternshipWatch;
   var MAX_ROWS = 500;
-  var MAX_AGE_MS = 21 * 24 * 60 * 60 * 1000;
-  var SOURCES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", simplify: "SimplifyJobs", workday: "Workday", generic: "Company site" };
-  var CANADA = /\b(canada|canadian|toronto|vancouver|montr[eé]al|calgary|ottawa|waterloo|kitchener|edmonton|winnipeg|halifax|qu[eé]bec|ontario|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|victoria|mississauga|markham|burnaby)\b/i;
-  var PROVINCE = /(^|[\s,(])(ON|BC|AB|QC|MB|SK|NS|NB|NL|PE)(?![A-Za-z])/;   // case-sensitive: "Toronto, ON"
-  var REMOTE = /\b(remote|anywhere)\b/i;
-  var DATE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
-  var table = document.getElementById("opp-table");
+  var EMPTY = "No internships found yet — the worker checks every 20 minutes. Try again shortly.";
+  var tableWrap = document.getElementById("opp-table");
   var body = document.getElementById("opp-body");
   var empty = document.getElementById("opp-empty");
-  var status = document.getElementById("feed-status");
+  var count = document.getElementById("opp-count");
   var filtersEl = document.getElementById("filters");
-  var state = { source: "all", location: "all" };
+  var foundNote = document.getElementById("found-note");
+  var state = { location: "all", source: "all" };
   var jobs = [];
 
-  function el(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;   // textContent only: feed data is never parsed as HTML
-    return node;
-  }
+  function plural(n) { return n + " internship" + (n === 1 ? "" : "s"); }
 
-  function link(job, text, cls, focusable) {
-    var a = el("a", cls, text);
-    a.href = job.url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    if (!focusable) { a.tabIndex = -1; a.setAttribute("aria-hidden", "true"); }   // one tab stop per row
-    return a;
-  }
-
-  function row(job) {
-    var tr = document.createElement("tr");
-    var company = el("td", "c-company"); company.appendChild(link(job, job.company, "opp-link", false));
-    var role = el("td", "c-role"); role.appendChild(link(job, job.title, "opp-link", true));
-    role.firstChild.setAttribute("aria-label", job.company + ": " + job.title + " (opens in a new tab)");
-    var loc = el("td", "c-loc", job.location || "—");
-    var src = el("td", "c-src"); src.appendChild(el("span", "job-badge", SOURCES[job.source] || job.source || "Job board"));
-    var date = el("td", "c-date");
-    var time = el("time", "", DATE_FMT.format(new Date(job.dateMs)));
-    time.dateTime = new Date(job.dateMs).toISOString();
-    if (!job.posted) {
-      // The source didn't give a posting date: show when we found it, marked.
-      time.textContent += "*";
-      time.title = "Posting date not provided by this source; this is when InternshipWatch found it";
-      date.classList.add("is-found");
-    }
-    date.appendChild(time);
-    [company, role, loc, src, date].forEach(function (td) { tr.appendChild(td); });
-    return tr;
-  }
-
-  function matches(job) {
-    if (state.source !== "all" && job.source !== state.source) return false;
-    if (state.location === "canada" && !job.isCanada) return false;
-    if (state.location === "remote" && !job.isRemote) return false;
+  function matches(job, s) {
+    if (s.source !== "all" && job.source !== s.source) return false;
+    if (s.location === "canada" && !job.isCanada) return false;
+    if (s.location === "remote" && !job.isRemote) return false;
     return true;
   }
 
-  function showEmpty(text) {
-    table.hidden = true;
-    empty.textContent = text;
-    empty.hidden = false;
-  }
+  function showEmpty(text) { tableWrap.hidden = true; empty.textContent = text; empty.hidden = false; }
 
   function render() {
-    var shown = jobs.filter(matches).slice(0, MAX_ROWS);
-    status.textContent = "Showing " + shown.length + " internship" + (shown.length === 1 ? "" : "s") + " posted in the last 3 weeks";
-    if (!shown.length) { showEmpty("No internships match these filters right now."); return; }
+    var shown = jobs.filter(function (j) { return matches(j, state); }).slice(0, MAX_ROWS);
+    if (!shown.length) { showEmpty("No internships match these filters right now."); foundNote.hidden = true; return; }
     var frag = document.createDocumentFragment();
-    shown.forEach(function (job) { frag.appendChild(row(job)); });
+    shown.forEach(function (job) { frag.appendChild(IW.row(job, true)); });
     body.replaceChildren(frag);
-    document.getElementById("opp-found-note").hidden = shown.every(function (job) { return job.posted; });
     empty.hidden = true;
-    table.hidden = false;
+    tableWrap.hidden = false;
+    foundNote.hidden = shown.every(function (j) { return j.posted; });
   }
 
+  // Counts on each pill reflect the other group's current selection.
   function updateCounts() {
     filtersEl.querySelectorAll(".filter-group").forEach(function (group) {
       var key = group.getAttribute("data-filter");
       group.querySelectorAll(".pill").forEach(function (pill) {
-        var value = pill.getAttribute("data-value");
-        var n = jobs.filter(function (job) {
-          if (value === "all") return true;
-          if (key === "source") return job.source === value;
-          return value === "canada" ? job.isCanada : job.isRemote;
-        }).length;
-        var c = pill.querySelector(".count") || pill.appendChild(el("span", "count"));
+        var s = { location: state.location, source: state.source };
+        s[key] = pill.getAttribute("data-value");
+        var n = jobs.filter(function (j) { return matches(j, s); }).length;
+        var c = pill.querySelector(".count") || pill.appendChild(IW.el("span", "count"));
         c.textContent = "(" + n + ")";
       });
     });
@@ -204,40 +143,21 @@
     var group = pill.closest(".filter-group");
     state[group.getAttribute("data-filter")] = pill.getAttribute("data-value");
     group.querySelectorAll(".pill").forEach(function (p) { p.setAttribute("aria-pressed", String(p === pill)); });
+    updateCounts();
     render();
   });
 
-  fetch("./jobs.json?t=" + Date.now(), { cache: "no-store" })
-    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then(function (data) {
-      var cutoff = Date.now() - MAX_AGE_MS;
-      jobs = (Array.isArray(data) ? data : []).map(function (j) {
-        if (!j || typeof j.title !== "string" || typeof j.company !== "string" ||
-            typeof j.url !== "string" || !/^https?:\/\//i.test(j.url)) return null;
-        // Filter and sort by when the company posted it; fall back to when we found it.
-        var postedMs = Date.parse(j.posted_at);
-        var foundMs = Date.parse(j.found_at);
-        var posted = !isNaN(postedMs);
-        var dateMs = posted ? postedMs : foundMs;
-        if (isNaN(dateMs) || dateMs < cutoff) return null;
-        var loc = typeof j.location === "string" ? j.location : "";
-        return {
-          title: j.title, company: j.company, url: j.url, location: loc,
-          source: typeof j.source === "string" ? j.source : "",
-          dateMs: dateMs, posted: posted,
-          isCanada: CANADA.test(loc) || PROVINCE.test(loc),
-          isRemote: REMOTE.test(loc)
-        };
-      }).filter(Boolean);
-      jobs.sort(function (a, b) { return b.dateMs - a.dateMs; });
-      if (!jobs.length) throw new Error("empty");
-      filtersEl.hidden = false;
-      updateCounts();
-      render();
-    })
-    .catch(function () {
-      showEmpty("Checking for new postings — the feed updates every 20 minutes. Check back soon.");
-    });
+  IW.loadJobs().then(function (loaded) {
+    jobs = loaded;
+    count.textContent = plural(jobs.length) + " in the last 3 weeks";
+    if (!jobs.length) { showEmpty(EMPTY); return; }
+    filtersEl.hidden = false;
+    updateCounts();
+    render();
+  }).catch(function () {
+    count.textContent = "0 internships in the last 3 weeks";
+    showEmpty(EMPTY);
+  });
 })();
 </script>
 </body>

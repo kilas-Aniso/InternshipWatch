@@ -126,3 +126,10 @@
 [x] Opportunities: "Date Posted" column; filter (3 weeks) and sort by posting date, found date (*) as fallback — Main Engineer — Done
 [x] Worker fills in posting dates for existing feed entries on its next check (one commit) — Backend Engineer — Done
 [ ] Deploy the worker so it records posting dates (flyctl deploy --ha=false) — User — Status
+[x] Website rewrite: homepage (hero, live 5-job preview hidden when empty, alert signup) — Main Engineer — Done
+[x] Website rewrite: Opportunities table (Company | Role | Location | Date Posted | Apply), filters, row count, empty state — Main Engineer — Done
+[x] Shared feed loader website/assets/jobs.js; site.css rewritten (alternating rows, sticky header, horizontal scroll on mobile) — Main Engineer — Done
+[x] Subscriber alerts: INTERNSHIPWATCH_SUBSCRIBERS, one email per subscriber, unsubscribe link + List-Unsubscribe — Backend Engineer — Done
+[x] QA: empty-state preview hidden, row counts, all 15 filter combinations, mobile 375px, signup (mocked) — QA — Done
+[ ] Deploy the worker with subscriber alerts (flyctl deploy --ha=false) — User — Status
+[ ] Add signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3

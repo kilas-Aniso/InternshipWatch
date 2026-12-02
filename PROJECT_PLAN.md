@@ -274,7 +274,7 @@ email notifier are reused as a library.
 Progress so far:
 
 - `api/`: FastAPI skeleton (`/health` works; the company and keyword routes are stubs returning 501)
-- `website/`: SaaS landing page with an early-access waitlist
+- `website/`: homepage (live preview + email-alert signup) and the Opportunities table
 
 ## Running Unattended (deploy/)
 
@@ -293,7 +293,7 @@ password lives in root-only `/etc/internshipwatch/env`. See
 | Secrets | `fly secrets` | `INTERNSHIPWATCH_EMAIL_PASSWORD`, `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`; never in the image or the repo |
 | Schedule | `config.yaml` | Every 20 minutes (`schedule.interval_minutes: 20`); changing it needs a redeploy |
 | Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch, deployed by `.github/workflows/deploy-website.yml` on pushes that touch `website/` |
-| Waitlist | Formspree form `mnpdezwp` | Submissions are emailed to the Formspree account owner |
+| Alert signups | Formspree form `mnpdezwp` | The owner adds signups to the `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret; the worker emails each one (Phase 3 automates this with Supabase) |
 
 Day-to-day (flyctl is installed at `~/.fly/bin/flyctl`):
 
