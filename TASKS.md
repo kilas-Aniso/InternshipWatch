@@ -29,6 +29,7 @@
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Status
 [x] Add location to the dedup fingerprint (same title in several cities stays distinct) — Backend Engineer — Done
 [ ] Decide policy for yearly reposts (same company/title/location is still suppressed forever) — Product Manager — Status
+[x] Add location filter (Canada + remote only; skip US in-person) with config section and tests — Backend Engineer — Done
 
 ## Phase 3 foundations
 

@@ -30,6 +30,46 @@ keywords:
   - co-op
   - "2027"
 
+# Location filter, applied after keyword matching. These match the job's
+# LOCATION (keywords above match the TITLE). Case-insensitive, whole words.
+#   1. Empty location            -> kept (some postings leave it blank)
+#   2. Contains an "allow" term  -> kept (e.g. "Remote, USA", "Toronto, ON")
+#   3. Contains a "block" term   -> skipped (US in-person, e.g. "New York, NY")
+#   4. Anything else             -> skipped unless keep_unmatched is true
+#                                   (e.g. "London", "Singapore", "United States")
+# Remove this whole section to turn location filtering off.
+locations:
+  allow:
+    - canada
+    - remote
+    - anywhere
+    - toronto
+    - vancouver
+    - montreal
+    - calgary
+    - ottawa
+    - waterloo
+    - kitchener
+    - edmonton
+    - winnipeg
+    - halifax
+    - quebec
+    - ontario
+    - british columbia
+    - alberta
+  block:
+    - new york
+    - nyc
+    - san francisco
+    - sf
+    - bay area
+    - seattle
+    - austin
+    - chicago
+    - boston
+    - los angeles
+  keep_unmatched: false
+
 schedule:
   interval_minutes: 60   # how often to check all companies
   run_on_start: true     # run one check immediately at startup

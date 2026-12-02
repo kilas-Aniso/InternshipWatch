@@ -30,10 +30,11 @@ parallel** (up to 8 at a time), then does the following for each one:
      (`https://api.ashbyhq.com/posting-api/job-board/<org>`).
    - Anything else: a generic HTML scraper (BeautifulSoup) that looks for
      links that seem to be job postings.
-2. **Filters by keyword.** A job is kept only if its title contains one of
-   the configured keywords as a **whole word**. Matching ignores case and
-   accepts a plural "s", so `intern` matches "Software Intern" and "Interns"
-   but not "Internal Audit Manager".
+2. **Filters by keyword, then by location.** A job is kept only if its title
+   contains one of the configured keywords as a **whole word**. Matching
+   ignores case and accepts a plural "s", so `intern` matches "Software
+   Intern" and "Interns" but not "Internal Audit Manager". Its location must
+   then pass the `locations:` rules: Canada or remote by default.
 3. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
    database. A job is not new if either its key `(source, company, job_id)`
    or its **fingerprint** is already stored. The fingerprint is the company,
@@ -115,6 +116,30 @@ case-insensitive, optional plural "s"). An empty list reports **every** job.
 ```yaml
 keywords: [intern, internship, co-op, coop]
 ```
+
+### `locations`
+
+A location filter, applied after keyword matching. Keywords match the job
+**title**; these rules match the job **location**. Matching ignores case
+and accents and works on whole words.
+
+| Location | Result |
+|---|---|
+| Empty or unknown | **Kept** (some postings leave it blank) |
+| Contains an `allow` term: a Canadian city or province, `canada`, `remote` or `anywhere` | **Kept**, e.g. "Toronto, ON", "Remote, USA", "New York or Remote" |
+| Contains a `block` term: a US city (New York, San Francisco, Seattle, ...) | **Skipped**, e.g. "New York, NY", "San Francisco (Hybrid)" |
+| Anything else | **Skipped**, e.g. "London", "Singapore". Set `keep_unmatched: true` to keep these |
+
+```yaml
+locations:
+  allow: [canada, remote, anywhere, toronto, vancouver, montreal, ...]
+  block: [new york, nyc, san francisco, sf, bay area, seattle, ...]
+  keep_unmatched: false
+```
+
+Remove the whole `locations:` section to turn location filtering off. Each
+check logs how many jobs passed and how many were skipped. Run with
+`--log-level DEBUG` to see each skipped job and why.
 
 ### `schedule`
 
