@@ -7,7 +7,7 @@ Update it (with README.md and TASKS.md) whenever anything changes._
 
 ## Start here (picking the project back up)
 
-**What it is:** a monitor for Canadian CS students. Every 20 minutes a worker
+**What it is:** a monitor for Canadian CS students. Every hour a worker
 on Fly.io checks company job boards and two community internship lists. It
 emails new Canada/Remote internships to the owner and to website subscribers,
 and publishes every open posting to the website.
@@ -41,7 +41,7 @@ requests failed with SSL errors, logs arrived minutes late, and SSH timed
 out. One check never finished, which blocked every later check for about
 three hours. Most likely memory pressure (about 66 MB free after a check, no
 swap). Fixes: a 10-minute time limit per check, `/health` answering 503 when
-no check has finished for an hour, a watchdog that exits so Fly restarts the
+no check has finished for three intervals (3 hours), a watchdog that exits so Fly restarts the
 worker, `[[restart]] policy = "always"` and 512 MB in `fly.toml`.
 
 ---
@@ -52,7 +52,7 @@ worker, `[[restart]] policy = "always"` and 512 MB in `fly.toml`.
 main.py  ──► config.yaml (+ git-ignored config.local.yaml, + env vars)
    │         flags: --once  --no-email  --log-level  --metrics  --rebuild-feed
    ▼
-monitor/scheduler.py  (APScheduler, every 20 min, runs once at start;
+monitor/scheduler.py  (APScheduler, every 60 min, runs once at start;
    │                   10-min limit per check: unanswered sources are abandoned as failed)
    │
    ├─ company boards, in parallel (≤8 threads): detector.py picks the scraper
@@ -114,7 +114,7 @@ the found date with a `*`.
 
 | File | What |
 |---|---|
-| `index.html` | Nav (Opportunities · Get Alerts), hero "Canada & Remote internships, updated every 20 minutes", preview of the 5 newest postings (hidden when the feed is empty), signup (Formspree `mnpdezwp`, AJAX + no-JS fallback), footer with GitHub link |
+| `index.html` | Nav (Opportunities · Get Alerts), hero "Canada & Remote internships, updated every hour", preview of the 5 newest postings (hidden when the feed is empty), signup (Formspree `mnpdezwp`, AJAX + no-JS fallback), footer with GitHub link |
 | `opportunities.html` | "Canada & Remote Internships — Winter/Summer 2027"; "N open internships"; filters: Location (All/Canada/Remote), Posted (Any time/Last 7 days), Source (All/Greenhouse/Lever/Ashby/SimplifyJobs/Community) with counts; table Company · Role · Location · Date Posted · Apply; alternating rows, sticky header, scrolls sideways on phones; up to 1000 rows |
 | `assets/jobs.js` | Shared loader: fetches `./jobs.json`, validates entries (http(s) URLs only, rendered as text), sorts by posting date, Canada/Remote detection (cities, province codes) |
 | `assets/site.css` | All styles. Navy `#080B1A`, indigo `#5B6BF8`, lavender `#A5AFFF`; Space Grotesk + Inter |
@@ -132,7 +132,7 @@ the worker's feed commits.
 
 | Piece | Where | Details |
 |---|---|---|
-| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for an hour, and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
+| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for 3 hours, and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
 | Database | Fly volume `internshipwatch_data` at `/app/data` | `INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`, `INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json`; 1 GB, daily snapshots |
 | Secrets (`fly secrets`) | never in repo or image | `INTERNSHIPWATCH_EMAIL_PASSWORD` (16-letter Gmail App Password), `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`, `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write), `INTERNSHIPWATCH_SUBSCRIBERS` (comma-separated signups) |
 | Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch/ |
@@ -268,7 +268,7 @@ locations:  {allow: [canada, remote, toronto, ...], block: [new york, ...], keep
 sources:
   simplify: true        # + simplify_url
   community: true       # + community_url
-schedule:   {interval_minutes: 20, run_on_start: true, check_timeout_minutes: 10}
+schedule:   {interval_minutes: 60, run_on_start: true, check_timeout_minutes: 10}
 feed:       {enabled: true, path: website/jobs.json, max_entries: 1000, max_age_days: 21,
              github_repo: kilas-Aniso/internshipwatch, github_path: website/jobs.json, github_branch: main}
 storage:    {db_path: internshipwatch.db}
@@ -361,6 +361,7 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
       matches left closes its postings, and a degraded check closes nothing.
     - `/health` returns 503 when stuck; a watchdog exits so Fly restarts it.
     - 512 MB and `[[restart]] policy = "always"` in `fly.toml`.
+    - Check interval changed from 20 to 60 minutes (site copy updated to "every hour").
 
 ## Phase 3: hosted multi-user version (next)
 

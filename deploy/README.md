@@ -6,7 +6,7 @@ This folder turns InternshipWatch into a background service that:
 - **restarts itself after a crash**, 30 seconds later, giving up after 5
   crashes in 10 minutes so a persistent problem doesn't loop forever
 - **runs forever**, checking every company on the schedule in `config.yaml`
-  (every 20 minutes by default) and emailing you about new internships
+  (every hour by default) and emailing you about new internships
 - **logs to the system journal**, so you never have to keep a terminal open
 
 A configuration error (exit code 2) is deliberately **not** restarted: fix

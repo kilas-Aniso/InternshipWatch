@@ -160,6 +160,7 @@
 [x] /health returns 503 "stale" when no check finished for 3 intervals; watchdog exits so Fly restarts the worker — Backend Engineer — Done
 [x] fly.toml: 512 MB and [[restart]] policy = "always" — DevOps Engineer — Done
 [x] tests/unit/test_check_resilience.py (19 tests); live --once run OK; simulation on the live feed removes nothing (262 -> 262) — QA Engineer — Done
+[x] Check every hour instead of every 20 minutes (config.yaml, website copy, docs) — Tech Lead — Done
 [ ] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Open
 
 ## Pending / open (start here)
