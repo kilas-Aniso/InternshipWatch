@@ -60,5 +60,6 @@
 [ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Status
 [x] Add more Canadian tech companies to config.yaml (Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco) — Backend Engineer — Done
 [ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Status
-[ ] Full test suite and live smoke test — QA Engineer — Status
+[x] Full test suite and live smoke test — QA Engineer — Done
+[x] Update PROJECT_PLAN.md and README for Workday, SimplifyJobs, deploy and CI — DevOps Engineer — Done
 

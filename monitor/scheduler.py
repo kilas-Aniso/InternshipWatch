@@ -214,6 +214,11 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     for _name, jobs in results:
         keyword_matches.extend(j for j in jobs if matches_keywords(j.title, keywords))
 
+    logger.info(
+        "Fetched %d listings from %d source(s); %d passed the keyword filter",
+        sum(len(jobs) for _name, jobs in results), len(results), len(keyword_matches),
+    )
+
     # Location filter, applied after keyword matching.
     matching = apply_location_filter(keyword_matches, config.get("locations"))
 
