@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import logging
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any, Iterable
 
@@ -21,6 +23,9 @@ from scraper.base import Job, ScraperError
 from storage.db import JobDatabase
 
 logger = logging.getLogger(__name__)
+
+# Upper bound on concurrent career-page fetches in one check.
+MAX_FETCH_WORKERS = 8
 
 
 def _keyword_pattern(keyword: str) -> re.Pattern[str]:
@@ -66,6 +71,35 @@ def scrape_company(company: dict[str, Any], timeout: int) -> list[Job]:
     return jobs
 
 
+def _fetch_one(company: dict[str, Any], timeout: int) -> tuple[str, list[Job]]:
+    """Worker task: scrape one company and return ``(company_name, jobs)``."""
+    name = company.get("name") or company.get("url", "?")
+    return name, scrape_company(company, timeout)
+
+
+def fetch_all_companies(
+    companies: list[dict[str, Any]], timeout: int, max_workers: int = MAX_FETCH_WORKERS
+) -> list[tuple[str, list[Job]]]:
+    """Scrape every company concurrently and return ``(company_name, jobs)`` pairs.
+
+    Uses a ThreadPoolExecutor with up to ``max_workers`` threads. Results come
+    back in the same order as ``companies``, so alerts stay grouped in config
+    order. ``scrape_company`` never raises, so one failing site cannot cancel
+    the others.
+    """
+    if not companies:
+        return []
+    started = time.perf_counter()
+    workers = max(1, min(max_workers, len(companies)))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch") as pool:
+        results = list(pool.map(lambda c: _fetch_one(c, timeout), companies))
+    logger.debug(
+        "Fetched %d companies with %d worker(s) in %.2fs",
+        len(companies), workers, time.perf_counter() - started,
+    )
+    return results
+
+
 def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
     """Run one full monitoring pass and return the newly discovered jobs.
 
@@ -80,9 +114,12 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     timeout = int(config.get("request_timeout", 15))
     db_path = config["storage"]["db_path"]
 
+    results = fetch_all_companies(config.get("companies") or [], timeout)
+
+    # Keyword matching and all database work happen here, after every
+    # worker has finished: worker threads only do HTTP and never touch SQLite.
     matching: list[Job] = []
-    for company in config.get("companies") or []:
-        jobs = scrape_company(company, timeout)
+    for _name, jobs in results:
         matching.extend(j for j in jobs if matches_keywords(j.title, keywords))
 
     # Drop duplicates within this batch (same dedup key the database uses).

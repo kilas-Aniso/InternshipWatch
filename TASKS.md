@@ -22,7 +22,7 @@
 ## Phase 1 completion
 
 [x] Add Ashby scraper support (scraper/ashby.py, detector, Cohere + Harvey) — Backend Engineer — Done
-[ ] Add parallel fetching with ThreadPoolExecutor — Backend Engineer — Status
+[x] Add parallel fetching with ThreadPoolExecutor — Backend Engineer — Done
 [ ] Add cross-source deduplication fingerprint to SQLite — Backend Engineer — Status
 [ ] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Status
 
