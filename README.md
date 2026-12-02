@@ -369,19 +369,20 @@ serve `GET /health` on port 9091:
 
 The site in `website/` has two pages sharing one nav, footer and stylesheet
 (`website/assets/site.css`): the homepage (`index.html`: what it does, how it
-works, the waitlist) and **Live Internships** (`internships.html`: the job feed
-with source and location filters). It deploys to GitHub Pages automatically on
+works, the waitlist) and **Opportunities** (`opportunities.html`: a table of every internship
+found in the last 3 weeks, with location and source filters;
+`internships.html` redirects there). It deploys to GitHub Pages automatically on
 every push to `main` that changes it (`.github/workflows/deploy-website.yml`).
 Links are relative because the site is served under `/internshipwatch/`.
 
 ### Live Internship Feed
 
 After every check that finds and delivers new jobs, the worker writes the
-jobs found in the last 14 days (at most 500, newest first) to a feed file (`feed:` in `config.yaml`; locally that's
+jobs found in the last 21 days (at most 500, newest first) to a feed file (`feed:` in `config.yaml`; locally that's
 `website/jobs.json`). If `GITHUB_TOKEN` is set, it also commits the update to
 `website/jobs.json` on GitHub through the API, which redeploys the site. The
-Internships page (`internships.html`) loads `./jobs.json` and shows up to 100
-postings from the last 14 days, filterable by source and location. To set up the
+Opportunities page (`opportunities.html`) loads `./jobs.json` and lists every
+posting from the last 3 weeks in a table, filterable by location and source. To set up the
 token, see [deploy/github-token-README.md](deploy/github-token-README.md).
 
 ## Running tests
