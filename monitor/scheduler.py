@@ -17,6 +17,7 @@ from typing import Any, Callable, Iterable
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from monitor.detector import detect_platform, get_scraper
+from monitor.feed import update_feed
 from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     DEFAULT_LOCATION_ALLOW,
     DEFAULT_LOCATION_BLOCK,
@@ -259,6 +260,9 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     # Record jobs only once they've been delivered (or alerts are disabled).
     with JobDatabase(db_path) as db:
         db.filter_new_jobs(new_jobs)
+
+    # Public feed for the website (website/jobs.json); never raises.
+    update_feed(config, new_jobs)
     return new_jobs
 
 

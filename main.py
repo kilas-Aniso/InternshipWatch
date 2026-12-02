@@ -18,6 +18,8 @@ config.local.yaml):
     INTERNSHIPWATCH_EMAIL_SENDER      email.sender
     INTERNSHIPWATCH_EMAIL_RECIPIENTS  email.recipients, comma-separated
     INTERNSHIPWATCH_DB_PATH           storage.db_path
+    INTERNSHIPWATCH_FEED_PATH         feed.path (the local jobs.json)
+    GITHUB_TOKEN                      publish the job feed to GitHub (see monitor/feed.py)
     LOG_LEVEL                         default for --log-level
 """
 
@@ -45,6 +47,7 @@ LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR"]
 ENV_EMAIL_SENDER = "INTERNSHIPWATCH_EMAIL_SENDER"
 ENV_EMAIL_RECIPIENTS = "INTERNSHIPWATCH_EMAIL_RECIPIENTS"
 ENV_DB_PATH = "INTERNSHIPWATCH_DB_PATH"
+ENV_FEED_PATH = "INTERNSHIPWATCH_FEED_PATH"
 
 
 class ConfigError(Exception):
@@ -101,6 +104,13 @@ def apply_env_overrides(config: dict[str, Any]) -> dict[str, Any]:
             storage = {}
             config["storage"] = storage
         storage["db_path"] = db_path
+    feed_path = os.environ.get(ENV_FEED_PATH, "").strip()
+    if feed_path:
+        feed = config.get("feed")
+        if not isinstance(feed, dict):
+            feed = {}
+            config["feed"] = feed
+        feed["path"] = feed_path
     return config
 
 
@@ -155,6 +165,15 @@ def load_config(path: str | Path) -> dict[str, Any]:
     if not db_path.is_absolute():
         db_path = path.parent / db_path
     storage["db_path"] = str(db_path)
+
+    feed = config.get("feed")
+    if feed is not None and not isinstance(feed, dict):
+        raise ConfigError("config: 'feed' must be a mapping")
+    if feed and feed.get("path"):
+        feed_path = Path(str(feed["path"])).expanduser()
+        if not feed_path.is_absolute():
+            feed_path = path.parent / feed_path
+        feed["path"] = str(feed_path)
 
     config.setdefault("schedule", {})
     config.setdefault("email", {})
