@@ -367,11 +367,17 @@ serve `GET /health` on port 9091:
 
 ## Website
 
-The site in `website/` has two pages sharing one nav, footer and stylesheet
-(`website/assets/site.css`): the homepage (`index.html`: what it does, how it
-works, the waitlist) and **Opportunities** (`opportunities.html`: a table of every internship
-found in the last 3 weeks, with location and source filters;
-`internships.html` redirects there). It deploys to GitHub Pages automatically on
+The site in `website/` has two pages that share a nav, a footer, a stylesheet
+(`website/assets/site.css`) and the feed loader (`website/assets/jobs.js`):
+
+- **Homepage** (`index.html`): the hero, a live preview of the 5 newest
+  postings (hidden when the feed is empty), and the email-alert signup
+  (Formspree `mnpdezwp`).
+- **Opportunities** (`opportunities.html`): a table (Company | Role |
+  Location | Date Posted | Apply) of every internship posted in the last 3
+  weeks, with location and source filters. `internships.html` redirects here.
+
+Website signups get real alerts; see `deploy/subscribers-README.md`. It deploys to GitHub Pages automatically on
 every push to `main` that changes it (`.github/workflows/deploy-website.yml`).
 Links are relative because the site is served under `/internshipwatch/`.
 

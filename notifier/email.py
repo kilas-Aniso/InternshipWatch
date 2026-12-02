@@ -13,6 +13,7 @@ from __future__ import annotations
 import html
 import logging
 import os
+import re
 import smtplib
 import ssl
 from collections import OrderedDict
@@ -28,6 +29,33 @@ DEFAULT_SMTP_HOST = "smtp.gmail.com"
 DEFAULT_SMTP_PORT = 587
 SMTP_TIMEOUT = 30
 PASSWORD_ENV_VAR = "INTERNSHIPWATCH_EMAIL_PASSWORD"
+SUBSCRIBERS_ENV_VAR = "INTERNSHIPWATCH_SUBSCRIBERS"
+SITE_URL = "https://kilas-aniso.github.io/internshipwatch/"
+# Gmail allows roughly 500 recipients a day from a personal account; stay well under.
+MAX_SUBSCRIBER_EMAILS_PER_SEND = 400
+_EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+
+
+def parse_subscribers(raw: Any) -> list[str]:
+    """Parse a subscriber list (comma/semicolon/whitespace separated, or a list).
+
+    Invalid addresses are dropped; duplicates (case-insensitive) are removed,
+    keeping the first spelling. Never logs the addresses themselves.
+    """
+    if raw is None:
+        return []
+    items = raw if isinstance(raw, (list, tuple)) else re.split(r"[\s,;]+", str(raw))
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        address = str(item).strip()
+        if not address or not _EMAIL_RE.match(address):
+            continue
+        if address.lower() in seen:
+            continue
+        seen.add(address.lower())
+        result.append(address)
+    return result
 
 
 class EmailNotifier:
@@ -40,21 +68,25 @@ class EmailNotifier:
         sender: str,
         password: str,
         recipients: list[str],
+        subscribers: list[str] | None = None,
     ) -> None:
-        """Store SMTP connection details and the alert recipients.
+        """Store SMTP connection details, the alert recipients and subscribers.
 
         Args:
             smtp_host: SMTP server hostname.
             smtp_port: SMTP server port (STARTTLS, usually 587).
             sender: Address the alert is sent from; also the login username.
             password: SMTP password (for Gmail, an App Password).
-            recipients: Addresses that receive the alert.
+            recipients: Addresses that receive the alert (the owner).
+            subscribers: People who signed up on the website; each gets their
+                own copy with an unsubscribe link (see ``send_to_subscribers``).
         """
         self.smtp_host = smtp_host
         self.smtp_port = int(smtp_port)
         self.sender = sender
         self._password = password
         self.recipients = list(recipients)
+        self.subscribers = list(subscribers or [])
 
     def __repr__(self) -> str:
         """Return a debug representation that never includes the password."""
@@ -122,7 +154,9 @@ class EmailNotifier:
                 + ", ".join(missing)
             )
 
-        return cls(smtp_host, smtp_port, sender, password, recipients)
+        # Website signups: a Fly secret / env var (never committed), or email.subscribers.
+        subscribers = parse_subscribers(os.environ.get(SUBSCRIBERS_ENV_VAR) or cfg.get("subscribers"))
+        return cls(smtp_host, smtp_port, sender, password, recipients, subscribers)
 
     def build_message(self, jobs: list[Job]) -> EmailMessage:
         """Build the alert email for the given jobs.
@@ -149,6 +183,85 @@ class EmailNotifier:
         msg.set_content(_render_text(count, noun, grouped))
         msg.add_alternative(_render_html(count, noun, grouped), subtype="html")
         return msg
+
+    def unsubscribe_mailto(self) -> str:
+        """``mailto:`` link that asks the sender to remove the subscriber."""
+        return f"mailto:{self.sender}?subject=unsubscribe"
+
+    def build_subscriber_message(self, jobs: list[Job], recipient: str) -> EmailMessage:
+        """Build one subscriber's copy of the alert.
+
+        Addressed to that subscriber only (no other addresses are visible),
+        with a ``List-Unsubscribe`` header (Gmail shows an Unsubscribe button)
+        and an unsubscribe line in the body.
+        """
+        count = len(jobs)
+        noun = "posting" if count == 1 else "postings"
+        msg = EmailMessage()
+        msg["Subject"] = f"InternshipWatch: {count} new internship {noun}"
+        msg["From"] = f"InternshipWatch <{self.sender}>"
+        msg["To"] = recipient
+        msg["List-Unsubscribe"] = f"<{self.unsubscribe_mailto()}>"
+        grouped = _group_by_company(jobs)
+        footer_text = (
+            f"You're getting this because you signed up at {SITE_URL}\n"
+            "To unsubscribe, reply with \"unsubscribe\" or use the Unsubscribe link in your email app."
+        )
+        footer_html = (
+            f"You're getting this because you signed up at <a href=\"{SITE_URL}\">InternshipWatch</a>. "
+            f"<a href=\"{html.escape(self.unsubscribe_mailto())}\">Unsubscribe</a>"
+        )
+        msg.set_content(_render_text(count, noun, grouped, footer=footer_text))
+        msg.add_alternative(_render_html(count, noun, grouped, footer=footer_html), subtype="html")
+        return msg
+
+    def send_to_subscribers(self, jobs: list[Job], subscribers: list[str] | None = None) -> int:
+        """Email each subscriber their own copy of the alert; return how many were sent.
+
+        One SMTP session, one message per subscriber. Owner recipients are
+        skipped (they already got the main alert). A refused address is
+        skipped; a connection or login failure stops the batch. Failures are
+        logged without addresses and never raised. At most
+        ``MAX_SUBSCRIBER_EMAILS_PER_SEND`` messages go out per call.
+        """
+        if not jobs:
+            return 0
+        owners = {r.lower() for r in self.recipients}
+        targets = [s for s in (self.subscribers if subscribers is None else subscribers)
+                   if s.lower() not in owners]
+        if not targets:
+            return 0
+        if len(targets) > MAX_SUBSCRIBER_EMAILS_PER_SEND:
+            logger.warning(
+                "%d subscribers exceed the per-send limit of %d (Gmail daily cap); "
+                "only the first %d are emailed", len(targets), MAX_SUBSCRIBER_EMAILS_PER_SEND,
+                MAX_SUBSCRIBER_EMAILS_PER_SEND,
+            )
+            targets = targets[:MAX_SUBSCRIBER_EMAILS_PER_SEND]
+
+        sent = refused = 0
+        try:
+            with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=SMTP_TIMEOUT) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=ssl.create_default_context())
+                smtp.ehlo()
+                smtp.login(self.sender, self._password)
+                for address in targets:
+                    try:
+                        smtp.send_message(self.build_subscriber_message(jobs, address))
+                        sent += 1
+                    except (smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError):
+                        refused += 1
+        except (smtplib.SMTPException, OSError) as exc:
+            logger.error(
+                "Subscriber alerts stopped after %d of %d: %s", sent, len(targets), type(exc).__name__,
+            )
+            return sent
+        logger.info(
+            "Sent subscriber alerts for %d job(s) to %d subscriber(s)%s",
+            len(jobs), sent, f" ({refused} refused)" if refused else "",
+        )
+        return sent
 
     def send_alert(self, jobs: list[Job]) -> bool:
         """Email an alert listing ``jobs``.
@@ -204,8 +317,9 @@ def _group_by_company(jobs: Iterable[Job]) -> "OrderedDict[str, list[Job]]":
     return grouped
 
 
-def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") -> str:
-    """Render the plain-text body."""
+def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]",
+                 footer: str | None = None) -> str:
+    """Render the plain-text body (``footer`` is appended after the signature)."""
     lines = [f"InternshipWatch found {count} new internship {noun}.", ""]
     for company, company_jobs in grouped.items():
         lines.append(f"{company} ({len(company_jobs)})")
@@ -217,11 +331,14 @@ def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") 
             lines.append(f"  Link: {job.url}")
         lines.append("")
     lines.append("-- InternshipWatch")
+    if footer:
+        lines += ["", footer]
     return "\n".join(lines) + "\n"
 
 
-def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") -> str:
-    """Render the HTML body, escaping every job field."""
+def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]",
+                 footer: str | None = None) -> str:
+    """Render the HTML body, escaping every job field (``footer`` is trusted HTML)."""
     esc = html.escape
     parts = [
         "<!DOCTYPE html>",
@@ -238,5 +355,7 @@ def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]") 
             parts.append(f"<li>{item}</li>")
         parts.append("</ul>")
     parts.append("<p style=\"color: #888;\">-- InternshipWatch</p>")
+    if footer:
+        parts.append(f"<p style=\"color: #888; font-size: 12px;\">{footer}</p>")
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"

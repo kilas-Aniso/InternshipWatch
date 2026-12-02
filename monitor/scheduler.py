@@ -264,6 +264,13 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     if notifier is not None:
         if notifier.send_alert(new_jobs):
             logger.info("Alert email sent for %d job(s)", len(new_jobs))
+            # Website subscribers: best effort, after the owner's alert succeeded.
+            # Failures are logged inside and never block recording the jobs.
+            if getattr(notifier, "subscribers", None):
+                try:
+                    notifier.send_to_subscribers(new_jobs)
+                except Exception as exc:  # noqa: BLE001 - never break the monitor
+                    logger.error("Subscriber alerts failed: %s", type(exc).__name__)
         else:
             # Leave the jobs unrecorded so the next run retries the alert.
             logger.error("Failed to send alert email; will retry on the next check")

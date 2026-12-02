@@ -3,19 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>InternshipWatch: Never miss an internship posting again</title>
-<meta name="description" content="InternshipWatch checks internship postings from 100+ companies every 20 minutes and emails you the moment a Canada or Remote internship goes live.">
+<title>InternshipWatch: Canada & Remote internships, updated every 20 minutes</title>
+<meta name="description" content="Canada and Remote internship postings from 100+ companies, checked every 20 minutes. Get an email the moment a new one goes live.">
 <meta name="theme-color" content="#080B1A">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080B1A'/%3E%3Cpath d='M16 5.5a1.75 1.75 0 0 1 1.75 1.75v.55A7 7 0 0 1 23 14.6v4.4l2.1 3.3a1 1 0 0 1-.85 1.53H7.75a1 1 0 0 1-.85-1.53L9 19v-4.4a7 7 0 0 1 5.25-6.8v-.55A1.75 1.75 0 0 1 16 5.5Z' fill='%235B6BF8'/%3E%3Cpath d='M13 25.2h6a3 3 0 0 1-6 0Z' fill='%23A5AFFF'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-
-<!-- Reusable icons -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="bell" viewBox="0 0 24 24">
     <path d="M12 2.5a1.4 1.4 0 0 1 1.4 1.4v.47A5.6 5.6 0 0 1 17.6 9.8v3.6l1.72 2.68a.8.8 0 0 1-.67 1.23H5.35a.8.8 0 0 1-.67-1.23L6.4 13.4V9.8a5.6 5.6 0 0 1 4.2-5.43V3.9A1.4 1.4 0 0 1 12 2.5Z" fill="#5B6BF8"/>
@@ -30,96 +28,60 @@
   <div class="wrap">
     <nav aria-label="Main">
       <a class="logo" href="./" aria-label="InternshipWatch home">
-        <svg width="28" height="28" aria-hidden="true"><use href="#bell"/></svg>
+        <svg width="26" height="26" aria-hidden="true"><use href="#bell"/></svg>
         <span class="logo-text">InternshipWatch</span>
       </a>
       <ul class="nav-links">
-        <li class="nav-home"><a class="nav-link" href="./" aria-current="page">Home</a></li>
         <li><a class="nav-link" href="opportunities.html">Opportunities</a></li>
-        <li><a class="btn btn-primary btn-sm js-waitlist-link" href="#waitlist">Join Waitlist</a></li>
+        <li><a class="btn btn-primary btn-sm" href="#signup">Get Alerts</a></li>
       </ul>
     </nav>
   </div>
 </header>
 
 <main id="main">
-  <!-- HERO -->
-  <section class="hero" id="top">
+  <section class="hero">
     <div class="wrap">
-      <h1>Never miss an internship <span class="hl">posting again</span></h1>
-      <p class="hero-sub">InternshipWatch checks internship postings from 100+ companies every 20 minutes and emails you the moment a Canada or Remote internship goes live — before it fills up.</p>
-      <div class="ctas">
-        <a class="btn btn-primary js-waitlist-link" href="#waitlist">Join the Waitlist</a>
-        <a class="link-arrow" href="opportunities.html">Browse Opportunities →</a>
-      </div>
-
-      <div class="alert" role="img" aria-label="Example alert: new internship posted at Cohere, Machine Learning Intern, Winter 2027, Toronto">
-        <div class="alert-icon" aria-hidden="true">🔔</div>
-        <div>
-          <div class="alert-head"><span class="alert-dot" aria-hidden="true"></span>New internship posted</div>
-          <div class="alert-body"><b>Cohere</b> · Machine Learning Intern, Winter 2027</div>
-          <div class="alert-meta">Toronto · Example alert</div>
-        </div>
+      <h1>Canada &amp; Remote internships, <span class="hl">updated every 20 minutes</span></h1>
+      <p class="hero-sub">InternshipWatch tracks internship postings at 100+ companies and emails you the moment a new one goes live. No more refreshing job boards.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#signup">Get Email Alerts</a>
+        <a class="text-link" href="opportunities.html">Browse all opportunities →</a>
       </div>
     </div>
   </section>
 
-  <!-- STATS -->
-  <section class="stats" aria-label="At a glance">
+  <section class="block" id="preview" aria-labelledby="preview-title" hidden>
     <div class="wrap">
-      <div class="stats-row">
-        <div class="stat"><div class="stat-num">100+</div><div class="stat-label">Companies monitored</div></div>
-        <div class="stat"><div class="stat-num">20 min</div><div class="stat-label">Between every check</div></div>
-        <div class="stat"><div class="stat-num">Canada</div><div class="stat-label">&amp; Remote internships only</div></div>
-        <div class="stat"><div class="stat-num">Free</div><div class="stat-label">While in beta</div></div>
+      <div class="block-head">
+        <span class="live-dot" aria-hidden="true"></span>
+        <h2 class="block-title" id="preview-title">Latest postings</h2>
       </div>
+      <div class="table-wrap">
+        <table class="jobs">
+          <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Location</th><th scope="col">Date Posted</th></tr></thead>
+          <tbody id="preview-body"></tbody>
+        </table>
+      </div>
+      <p class="preview-foot"><span id="preview-count"></span> · <a class="text-link" href="opportunities.html">See all →</a></p>
     </div>
   </section>
 
-  <!-- HOW IT WORKS -->
-  <section id="how">
+  <section class="block" id="signup" aria-labelledby="signup-title">
     <div class="wrap">
-      <h2 class="section-title">How it works</h2>
-      <ol class="steps">
-        <li class="step">
-          <div class="step-num" aria-hidden="true">1</div>
-          <h3>Join the waitlist</h3>
-          <p>We'll notify you when InternshipWatch opens to new users.</p>
-        </li>
-        <li class="step">
-          <div class="step-num" aria-hidden="true">2</div>
-          <h3>Pick your companies</h3>
-          <p>Choose from 100+ companies, or add any company that hires through Greenhouse, Lever or Ashby.</p>
-        </li>
-        <li class="step">
-          <div class="step-num" aria-hidden="true">3</div>
-          <h3>Get instant alerts</h3>
-          <p>We email you the moment a matching internship is posted.</p>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- WAITLIST -->
-  <section id="waitlist">
-    <div class="wrap">
-      <div class="waitlist">
-        <h2 class="section-title">Join the waitlist</h2>
-        <p class="section-lede">Be first to know when we launch. We'll email you the moment InternshipWatch opens to new users.</p>
-
-        <form class="wl-form" id="wl-form" action="https://formspree.io/f/mnpdezwp" method="POST" novalidate>
-          <input type="hidden" name="_next" value="https://kilas-aniso.github.io/internshipwatch/?joined=1#waitlist">
-          <input type="hidden" name="_subject" value="New InternshipWatch waitlist signup">
-          <label for="wl-email" class="skip">Email address</label>
-          <input id="wl-email" type="email" name="email" placeholder="you@university.edu" autocomplete="email" required>
-          <button class="btn btn-primary" type="submit">Join Waitlist</button>
+      <div class="signup">
+        <h2 class="block-title" id="signup-title">Get emailed when new internships are posted</h2>
+        <p class="lede">We check internship postings at 100+ companies every 20 minutes, so you hear about new roles while they're fresh.</p>
+        <form class="signup-form" id="signup-form" action="https://formspree.io/f/mnpdezwp" method="POST" novalidate>
+          <input type="hidden" name="_next" value="https://kilas-aniso.github.io/internshipwatch/?joined=1#signup">
+          <input type="hidden" name="_subject" value="New InternshipWatch alert signup">
+          <label for="signup-email" class="skip">Email address</label>
+          <input id="signup-email" type="email" name="email" placeholder="you@university.edu" autocomplete="email" required>
+          <button class="btn btn-primary" type="submit">Sign Up</button>
         </form>
-        <p class="wl-error" id="wl-error" role="alert" hidden></p>
-        <p class="wl-note" id="wl-note">No spam. One email when we launch.</p>
-        <div class="wl-success" id="wl-success" role="status" hidden>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-          Thanks! You're on the list.
-        </div>
+        <p class="form-error" id="signup-error" role="alert" hidden></p>
+        <p class="fine" id="signup-fine">Canada and Remote roles only · No spam · Unsubscribe anytime</p>
+        <p class="form-success" id="signup-success" role="status" hidden>You're signed up! Alerts will start arriving at this address shortly.</p>
       </div>
     </div>
   </section>
@@ -127,86 +89,55 @@
 
 <footer>
   <div class="wrap foot">
-    <p>InternshipWatch · Built for Canadian students · © 2026</p>
-    <a href="https://github.com/kilas-Aniso/internshipwatch" target="_blank" rel="noopener">
-      <svg width="16" height="16" aria-hidden="true"><use href="#gh"/></svg>
-      GitHub
-    </a>
+    InternshipWatch · For Canadian CS students · © 2026 · <a href="https://github.com/kilas-Aniso/internshipwatch" target="_blank" rel="noopener">GitHub</a>
   </div>
 </footer>
 
+<script src="assets/jobs.js"></script>
 <script>
 (function () {
   "use strict";
+  var IW = window.InternshipWatch;
 
-  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Live preview: the 5 most recent postings; the section stays hidden if there are none.
+  IW.loadJobs().then(function (jobs) {
+    if (!jobs.length) return;
+    var body = document.getElementById("preview-body");
+    jobs.slice(0, 5).forEach(function (job) { body.appendChild(IW.row(job, false)); });
+    document.getElementById("preview-count").textContent =
+      "Showing " + Math.min(5, jobs.length) + " of " + jobs.length + " internship" + (jobs.length === 1 ? "" : "s") + " posted in the last 3 weeks";
+    document.getElementById("preview").hidden = false;
+  }).catch(function () { /* keep the preview hidden */ });
 
-  // Smooth scroll to the waitlist and focus the email field.
-  document.querySelectorAll(".js-waitlist-link").forEach(function (link) {
-    link.addEventListener("click", function (event) {
-      var target = document.getElementById("waitlist");
-      if (!target) return;
-      event.preventDefault();
-      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-      history.replaceState(null, "", "#waitlist");
-      var input = document.getElementById("wl-email");
-      if (input) setTimeout(function () { input.focus({ preventScroll: true }); }, reduceMotion ? 0 : 450);
-    });
-  });
-
-  // Waitlist form → Formspree (AJAX). Without JS the form still posts normally.
-  var form = document.getElementById("wl-form");
-  var email = document.getElementById("wl-email");
-  var errorEl = document.getElementById("wl-error");
-  var noteEl = document.getElementById("wl-note");
-  var successEl = document.getElementById("wl-success");
+  // Signup form → Formspree (AJAX). Without JS the form posts normally and _next brings people back.
+  var form = document.getElementById("signup-form");
+  var email = document.getElementById("signup-email");
+  var errorEl = document.getElementById("signup-error");
+  var fine = document.getElementById("signup-fine");
+  var success = document.getElementById("signup-success");
   var submit = form.querySelector("button[type=submit]");
 
-  // Without JS, Formspree redirects back here via _next with ?joined=1.
-  if (/[?&]joined=1(&|$)/.test(window.location.search)) {
-    form.hidden = true;
-    noteEl.hidden = true;
-    successEl.hidden = false;
-  }
-
-  function showError(message) {
-    errorEl.textContent = message;
-    errorEl.hidden = false;
-  }
+  function done() { form.hidden = true; fine.hidden = true; success.hidden = false; }
+  if (/[?&]joined=1(&|$)/.test(window.location.search)) done();
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     errorEl.hidden = true;
-
-    var value = email.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      showError("Please enter a valid email address.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) {
+      errorEl.textContent = "Please enter a valid email address.";
+      errorEl.hidden = false;
       email.focus();
       return;
     }
-    if (form.action.indexOf("FORMSPREE_PLACEHOLDER") !== -1) {
-      showError("The waitlist isn't connected yet. Please check back soon.");
-      console.warn("InternshipWatch: set the Formspree form ID in the waitlist form's action attribute.");
-      return;
-    }
-
     submit.disabled = true;
-    submit.textContent = "Joining…";
-    fetch(form.action, {
-      method: "POST",
-      body: new FormData(form),
-      headers: { Accept: "application/json" }
-    }).then(function (response) {
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      form.hidden = true;
-      noteEl.hidden = true;
-      successEl.hidden = false;
-    }).catch(function () {
-      showError("Something went wrong. Please try again in a moment.");
-    }).finally(function () {
-      submit.disabled = false;
-      submit.textContent = "Join Waitlist";
-    });
+    submit.textContent = "Signing up…";
+    fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); done(); })
+      .catch(function () {
+        errorEl.textContent = "Something went wrong. Please try again in a moment.";
+        errorEl.hidden = false;
+      })
+      .finally(function () { submit.disabled = false; submit.textContent = "Sign Up"; });
   });
 })();
 </script>
