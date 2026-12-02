@@ -91,3 +91,17 @@ def patch_get(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[str]]:
         return calls
 
     return _patch
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_env(monkeypatch):
+    """Clear deployment env vars so tests behave the same everywhere.
+
+    The Docker image sets INTERNSHIPWATCH_DB_PATH, and a developer shell may
+    have INTERNSHIPWATCH_EMAIL_PASSWORD or LOG_LEVEL set; none of them should
+    leak into tests. Tests that need one set it themselves.
+    """
+    for var in ("INTERNSHIPWATCH_DB_PATH", "INTERNSHIPWATCH_EMAIL_SENDER",
+                "INTERNSHIPWATCH_EMAIL_RECIPIENTS", "INTERNSHIPWATCH_EMAIL_PASSWORD",
+                "LOG_LEVEL"):
+        monkeypatch.delenv(var, raising=False)
