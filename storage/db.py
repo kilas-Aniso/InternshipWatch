@@ -1,8 +1,16 @@
 """SQLite persistence and deduplication for InternshipWatch.
 
 ``JobDatabase`` stores every job InternshipWatch has seen and reports which jobs in a
-freshly scraped batch are new. A job is identified by the deduplication key
-``(source, company, job_id)``, enforced by a UNIQUE constraint in the schema.
+freshly scraped batch are new. A job counts as already seen if either:
+
+* its key ``(source, company, job_id)`` matches a stored job, or
+* its **fingerprint** matches: ``company + title``, lowercased, with every
+  non-alphanumeric character removed (see ``make_fingerprint``). This catches
+  the same posting arriving from two different sources.
+
+Both rules are enforced by UNIQUE constraints in the schema. Databases created
+before the fingerprint existed are migrated in place on open; their existing
+rows keep a NULL fingerprint.
 """
 
 from __future__ import annotations
@@ -25,14 +33,22 @@ CREATE TABLE IF NOT EXISTS jobs (
     location   TEXT NOT NULL DEFAULT '',
     url        TEXT NOT NULL,
     first_seen TEXT NOT NULL,
+    fingerprint TEXT,
     UNIQUE (source, company, job_id)
 );
 """
 
+# SQLite cannot add a UNIQUE column with ALTER TABLE, so uniqueness of the
+# fingerprint is enforced with a unique index (identical semantics; NULLs from
+# pre-migration rows never conflict with each other).
+_FINGERPRINT_INDEX = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs (fingerprint)"
+)
+
 _INSERT_SQL = (
     "INSERT OR IGNORE INTO jobs "
-    "(source, company, job_id, title, location, url, first_seen) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+    "(source, company, job_id, title, location, url, first_seen, fingerprint) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -41,13 +57,30 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def make_fingerprint(company: str, title: str) -> str | None:
+    """Return the cross-source fingerprint for a posting.
+
+    ``company + title``, lowercased, keeping only alphanumeric characters::
+
+        make_fingerprint("Stripe", "Software Engineer Intern 2027")
+        == "stripesoftwareengineerintern2027"
+
+    Returns None if nothing alphanumeric remains (or an input is not a string),
+    so such rows never collide with each other.
+    """
+    if not isinstance(company, str) or not isinstance(title, str):
+        return None
+    fingerprint = "".join(ch for ch in f"{company}{title}".lower() if ch.isalnum())
+    return fingerprint or None
+
+
 def _dedup_key(job: Job) -> tuple[str, str, str]:
     """Return the deduplication key ``(source, company, job_id)`` for a job."""
     return (job.source, job.company, job.job_id)
 
 
 class JobDatabase:
-    """SQLite-backed store of seen jobs, deduplicated on (source, company, job_id).
+    """SQLite-backed store of seen jobs, deduplicated on key and fingerprint.
 
     Usable as a context manager::
 
@@ -67,7 +100,19 @@ class JobDatabase:
             db_path = str(Path(db_path).expanduser())
         self._conn: Optional[sqlite3.Connection] = sqlite3.connect(db_path)
         self._conn.executescript(_SCHEMA)
+        self._migrate()
         self._conn.commit()
+
+    def _migrate(self) -> None:
+        """Bring an older database up to the current schema.
+
+        Adds the nullable ``fingerprint`` column to a ``jobs`` table created
+        before it existed, then ensures the unique fingerprint index.
+        """
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(jobs)")}
+        if "fingerprint" not in columns:
+            self._db.execute("ALTER TABLE jobs ADD COLUMN fingerprint TEXT")
+        self._db.execute(_FINGERPRINT_INDEX)
 
     @property
     def _db(self) -> sqlite3.Connection:
@@ -77,10 +122,16 @@ class JobDatabase:
         return self._conn
 
     def job_exists(self, job: Job) -> bool:
-        """Return True if a job with the same (source, company, job_id) is stored."""
+        """Return True if a stored job has the same key or the same fingerprint.
+
+        The fingerprint check matters: a job whose fingerprint is already stored
+        would be ignored on insert, so it must also count as "seen" here or it
+        would be re-alerted on every run.
+        """
         row = self._db.execute(
-            "SELECT 1 FROM jobs WHERE source = ? AND company = ? AND job_id = ? LIMIT 1",
-            _dedup_key(job),
+            "SELECT 1 FROM jobs WHERE (source = ? AND company = ? AND job_id = ?) "
+            "OR fingerprint = ? LIMIT 1",
+            (*_dedup_key(job), make_fingerprint(job.company, job.title)),
         ).fetchone()
         return row is not None
 
@@ -96,6 +147,7 @@ class JobDatabase:
                 job.location or "",
                 job.url,
                 first_seen,
+                make_fingerprint(job.company, job.title),
             ),
         )
         return cur.rowcount == 1
@@ -117,8 +169,9 @@ class JobDatabase:
     def filter_new_jobs(self, jobs: Iterable[Job]) -> list[Job]:
         """Insert every unseen job and return only the new ones, in input order.
 
-        Duplicates within ``jobs`` itself are reported once (first occurrence
-        wins). All inserts share one ``first_seen`` timestamp and are committed
+        Each row is stored with its fingerprint. A job is skipped if its key or
+        its fingerprint is already stored. Duplicates within ``jobs`` itself
+        (by either rule) are reported once (first occurrence wins). All inserts share one ``first_seen`` timestamp and are committed
         in a single transaction; on error the whole batch is rolled back.
         """
         now = _utc_now_iso()

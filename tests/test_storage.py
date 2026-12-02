@@ -28,7 +28,8 @@ def test_schema_created(db):
     assert db.count() == 0
     assert db.get_all_jobs() == []
     cols = [r[1] for r in db._db.execute("PRAGMA table_info(jobs)")]
-    assert cols == ["id", "source", "company", "job_id", "title", "location", "url", "first_seen"]
+    assert cols == ["id", "source", "company", "job_id", "title", "location", "url",
+                    "first_seen", "fingerprint"]
 
 
 def test_insert_and_exists(db, make_job):
@@ -56,9 +57,12 @@ def test_insert_duplicate_returns_false(db, make_job):
     [("source", "lever"), ("company", "Other Co"), ("job_id", "2")],
 )
 def test_dedup_key_components(db, make_job, field, value):
-    """Each of source, company and job_id is part of the dedup key."""
+    """Each of source, company and job_id is part of the dedup key.
+
+    The title differs too, so the fingerprint cannot be what tells them apart.
+    """
     db.insert_job(make_job())
-    other = make_job(**{field: value})
+    other = make_job(**{field: value, "title": "A Different Role"})
     assert not db.job_exists(other)
     assert db.insert_job(other) is True
     assert db.count() == 2
@@ -71,9 +75,12 @@ def test_non_key_fields_do_not_affect_dedup(db, make_job):
 
 
 def test_dedup_is_case_sensitive(db, make_job):
-    """Keys are compared exactly (SQLite default BINARY collation)."""
+    """Keys are compared exactly (SQLite default BINARY collation).
+
+    Titles differ so the case-insensitive fingerprint does not match either.
+    """
     db.insert_job(make_job(company="Acme"))
-    assert not db.job_exists(make_job(company="acme"))
+    assert not db.job_exists(make_job(company="acme", title="Another Role"))
 
 
 def test_location_none_stored_as_empty(db, make_job):

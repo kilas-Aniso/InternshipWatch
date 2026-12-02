@@ -20,7 +20,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from monitor.detector import get_scraper
 from notifier.email import EmailNotifier
 from scraper.base import Job, ScraperError
-from storage.db import JobDatabase
+from storage.db import JobDatabase, make_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +122,20 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     for _name, jobs in results:
         matching.extend(j for j in jobs if matches_keywords(j.title, keywords))
 
-    # Drop duplicates within this batch (same dedup key the database uses).
-    unique = list({(j.source, j.company, j.job_id): j for j in reversed(matching)}.values())
-    unique.reverse()
+    # Drop duplicates within this batch using the same two rules as the
+    # database: the (source, company, job_id) key and the fingerprint.
+    unique: list[Job] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+    seen_fps: set[str] = set()
+    for job in matching:
+        key = (job.source, job.company, job.job_id)
+        fp = make_fingerprint(job.company, job.title)
+        if key in seen_keys or (fp is not None and fp in seen_fps):
+            continue
+        seen_keys.add(key)
+        if fp is not None:
+            seen_fps.add(fp)
+        unique.append(job)
 
     # A fresh connection per use: APScheduler executes jobs in worker
     # threads, and sqlite3 connections cannot be shared across threads.
