@@ -68,7 +68,7 @@
 
 [x] Deploy website to GitHub Pages (workflow, 404.html, early-access banner, form _next) — DevOps Engineer — Done
 [x] Fix nav overflowing on narrow phones (≤430px) — Frontend Developer — Done
-[ ] Enable GitHub Pages: Settings → Pages → Source: GitHub Actions — User — Status
+[x] Enable GitHub Pages: Settings → Pages → Source: GitHub Actions — User — Done
 [x] Add --metrics health endpoint (GET /health JSON, GET /metrics Prometheus, port 9091) — Backend Engineer — Done
 [x] Env overrides for containers (INTERNSHIPWATCH_EMAIL_SENDER/RECIPIENTS, INTERNSHIPWATCH_DB_PATH, LOG_LEVEL) — Backend Engineer — Done
 [x] Containerize the worker (Dockerfile, docker-compose.yml, .env.example, deploy/docker-README.md) — DevOps Engineer — Done
@@ -77,4 +77,4 @@
 [ ] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Status
 [x] Final check: 397 tests pass locally; CI green (tests + Docker image); all deploy files present — QA Engineer — Done
 [ ] Create Formspree account and replace FORMSPREE_PLACEHOLDER with the form ID — User — Status
-[ ] Re-run "Deploy website" workflow after enabling Pages (first run failed: Pages not enabled yet) — User — Status
+[x] Re-run "Deploy website" workflow after enabling Pages — User — Done (live at https://kilas-aniso.github.io/internshipwatch)
