@@ -10,6 +10,7 @@ on:
       - "website/jobs.json"
   pull_request:
     branches: [main]
+  workflow_dispatch: # allow a manual run from the Actions tab
 
 permissions:
   contents: read
