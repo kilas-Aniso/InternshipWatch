@@ -228,7 +228,7 @@ sources:
   simplify: true
   simplify_url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md
 schedule:
-  interval_minutes: 60
+  interval_minutes: 20
   run_on_start: true
 storage:
   db_path: internshipwatch.db
@@ -253,6 +253,13 @@ email:
 
 ## Phase 3: Hosted SaaS
 
+Next concrete steps (tracked in TASKS.md): set up a Supabase project for
+auth and the database; create the `users` and `user_companies` tables; have
+the worker read each user's config from Supabase instead of `config.yaml`;
+build the Next.js dashboard (sign up, company picker, keywords) and connect
+it to Supabase auth; point internshipwatch.io at Vercel.
+
+
 Phase 1 (this document: the local, self-hosted tool) is **complete**. Phase 3
 turns it into a hosted service: users sign up on the website, manage
 companies and keywords in a dashboard, and a cloud worker monitors and emails
@@ -276,6 +283,26 @@ InternshipWatch on boot, restarts it 30s after a crash (at most 5 times in
 10 minutes, and never for config errors), and logs to the journal. The
 password lives in root-only `/etc/internshipwatch/env`. See
 [deploy/README.md](deploy/README.md).
+
+## Production (live since 2026-12-02)
+
+| Piece | Where | Details |
+|---|---|---|
+| Worker | Fly.io app `internshipwatch-worker`, region `yyz` (Toronto) | One shared-cpu-1x / 256 MB machine running `python main.py --metrics`; Fly health check on `/health` (port 9091, private); deployed with `flyctl deploy --ha=false` |
+| Database | Fly volume `internshipwatch_data` | 1 GB, encrypted, daily snapshots, mounted at `/app/data` (`INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`) |
+| Secrets | `fly secrets` | `INTERNSHIPWATCH_EMAIL_PASSWORD`, `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`; never in the image or the repo |
+| Schedule | `config.yaml` | Every 20 minutes (`schedule.interval_minutes: 20`); changing it needs a redeploy |
+| Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch, deployed by `.github/workflows/deploy-website.yml` on pushes that touch `website/` |
+| Waitlist | Formspree form `mnpdezwp` | Submissions are emailed to the Formspree account owner |
+
+Day-to-day (flyctl is installed at `~/.fly/bin/flyctl`):
+
+```bash
+flyctl logs -a internshipwatch-worker          # live log
+flyctl status -a internshipwatch-worker        # machine + health check
+flyctl deploy --ha=false                       # after changing code or config.yaml
+flyctl scale count 0 / 1                       # pause / resume
+```
 
 ## Continuous Integration
 

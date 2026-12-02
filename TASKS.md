@@ -74,7 +74,29 @@
 [x] Containerize the worker (Dockerfile, docker-compose.yml, .env.example, deploy/docker-README.md) — DevOps Engineer — Done
 [x] CI job: build the Docker image, check no secrets in it, run tests + Chromium + /health inside it — DevOps Engineer — Done
 [x] Fly.io deployment config (fly.toml with volume, health check, metrics; deploy/flyio-README.md) — DevOps Engineer — Done
-[ ] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Status
+[x] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Done
 [x] Final check: 397 tests pass locally; CI green (tests + Docker image); all deploy files present — QA Engineer — Done
 [x] Create Formspree account and replace FORMSPREE_PLACEHOLDER with the form ID — User — Done
 [x] Re-run "Deploy website" workflow after enabling Pages — User — Done (live at https://kilas-aniso.github.io/internshipwatch)
+
+## Live deployment (done manually on 2026-12-02)
+
+[x] Fly.io app internshipwatch-worker created (personal org), region yyz (Toronto) — User — Done
+[x] Fly volume internshipwatch_data (1 GB, encrypted, snapshots) mounted at /app/data — User — Done
+[x] Email secrets set with fly secrets (password, sender, recipients) — User — Done
+[x] Worker deployed: one machine running, /health check passing — User — Done
+[x] Check interval changed to 20 minutes (schedule.interval_minutes in config.yaml) — User — Done
+[x] GitHub Pages source set to GitHub Actions; site live at https://kilas-aniso.github.io/internshipwatch — User — Done
+[x] Formspree form mnpdezwp connected to the waitlist form — User — Done
+[x] flyctl installed locally (~/.fly/bin/flyctl, on PATH via ~/.bashrc) and logged in — User — Done
+[ ] Fix email on Fly: the stored password is 13 characters, Gmail rejects it; set a 16-letter Gmail App Password with fly secrets set — User — Status
+[ ] Redeploy (flyctl deploy --ha=false) so the worker uses the 20-minute interval (deployed release still runs every 60) — User — Status
+
+## Phase 3: hosted multi-user version (next)
+
+[ ] Set up Supabase project (auth + database) — Backend Engineer — Status
+[ ] Create users and user_companies tables in Supabase — Data Engineer — Status
+[ ] Modify worker to read user configs from Supabase instead of config.yaml — Backend Engineer — Status
+[ ] Build Next.js dashboard (sign up, company picker, keywords) — Frontend Developer — Status
+[ ] Connect dashboard to Supabase auth — Frontend Developer — Status
+[ ] Point custom domain internshipwatch.io at Vercel — DevOps Engineer — Status
