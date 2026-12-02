@@ -1,0 +1,147 @@
+"""Monitoring loop for JobWatch.
+
+This module ties the pieces together: for every configured company it picks
+a scraper, fetches the listings, keeps the ones that match the configured
+keywords, stores them, and emails any jobs that have never been seen before.
+``start_scheduler`` runs that check on a fixed interval with APScheduler.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime
+from typing import Any, Iterable
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+
+from monitor.detector import get_scraper
+from notifier.email import EmailNotifier
+from scraper.base import Job, ScraperError
+from storage.db import JobDatabase
+
+logger = logging.getLogger(__name__)
+
+
+def _keyword_pattern(keyword: str) -> re.Pattern[str]:
+    """Compile a case-insensitive whole-word pattern for one keyword.
+
+    Matching whole words (with an optional plural "s") keeps "intern" from
+    matching unrelated titles such as "Internal Audit Manager".
+    """
+    return re.compile(rf"\b{re.escape(keyword.strip())}s?\b", re.IGNORECASE)
+
+
+def matches_keywords(title: str, keywords: Iterable[str]) -> bool:
+    """Return True if ``title`` contains any keyword as a whole word.
+
+    An empty keyword list matches every title.
+    """
+    keywords = [k for k in keywords if k and k.strip()]
+    if not keywords:
+        return True
+    return any(_keyword_pattern(k).search(title) for k in keywords)
+
+
+def scrape_company(company: dict[str, Any], timeout: int) -> list[Job]:
+    """Fetch all job listings for one company entry from the config.
+
+    Errors are logged and swallowed, so one broken career page never stops
+    the other companies from being checked.
+    """
+    name = company.get("name") or company.get("url", "?")
+    url = company.get("url")
+    if not url:
+        logger.warning("Skipping company %r: no url configured", name)
+        return []
+    try:
+        jobs = get_scraper(name, url, timeout=timeout).get_jobs()
+    except ScraperError as exc:
+        logger.error("Scraping %s failed: %s", name, exc)
+        return []
+    except Exception:  # noqa: BLE001 - keep the loop alive no matter what
+        logger.exception("Unexpected error while scraping %s", name)
+        return []
+    logger.info("%s: %d listings found", name, len(jobs))
+    return jobs
+
+
+def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
+    """Run one full monitoring pass and return the newly discovered jobs.
+
+    Args:
+        config: The parsed configuration (see ``config.yaml``).
+        notifier: Used to email new jobs; ``None`` disables alerts.
+
+    Returns:
+        The jobs that matched the keywords and were not in the database yet.
+    """
+    keywords = config.get("keywords") or []
+    timeout = int(config.get("request_timeout", 15))
+    db_path = config["storage"]["db_path"]
+
+    matching: list[Job] = []
+    for company in config.get("companies") or []:
+        jobs = scrape_company(company, timeout)
+        matching.extend(j for j in jobs if matches_keywords(j.title, keywords))
+
+    # Drop duplicates within this batch (same dedup key the database uses).
+    unique = list({(j.source, j.company, j.job_id): j for j in reversed(matching)}.values())
+    unique.reverse()
+
+    # A fresh connection per use: APScheduler executes jobs in worker
+    # threads, and sqlite3 connections cannot be shared across threads.
+    with JobDatabase(db_path) as db:
+        new_jobs = [j for j in unique if not db.job_exists(j)]
+
+    logger.info("Check complete: %d matching, %d new", len(matching), len(new_jobs))
+    if not new_jobs:
+        return []
+    for job in new_jobs:
+        logger.info("NEW: %s | %s | %s", job.company, job.title, job.url)
+
+    if notifier is not None:
+        if notifier.send_alert(new_jobs):
+            logger.info("Alert email sent for %d job(s)", len(new_jobs))
+        else:
+            # Leave the jobs unrecorded so the next run retries the alert.
+            logger.error("Failed to send alert email; will retry on the next check")
+            return new_jobs
+
+    # Record jobs only once they've been delivered (or alerts are disabled).
+    with JobDatabase(db_path) as db:
+        db.filter_new_jobs(new_jobs)
+    return new_jobs
+
+
+def start_scheduler(config: dict[str, Any], notifier: EmailNotifier | None) -> None:
+    """Run ``run_check`` every ``schedule.interval_minutes`` until interrupted.
+
+    This blocks the calling thread. Ctrl+C or SIGTERM shuts it down cleanly.
+    """
+    schedule = config.get("schedule") or {}
+    interval = max(1, int(schedule.get("interval_minutes", 60)))
+    run_on_start = bool(schedule.get("run_on_start", True))
+
+    job_kwargs: dict[str, Any] = {}
+    if run_on_start:
+        # Only pass next_run_time when needed: in APScheduler 3, an explicit
+        # next_run_time=None adds the job *paused*.
+        job_kwargs["next_run_time"] = datetime.now()
+
+    scheduler = BlockingScheduler()
+    scheduler.add_job(
+        run_check,
+        trigger="interval",
+        minutes=interval,
+        args=[config, notifier],
+        id="jobwatch-check",
+        max_instances=1,   # never let two checks overlap
+        coalesce=True,     # collapse missed runs into one
+        **job_kwargs,
+    )
+    logger.info("Scheduler started: checking every %d minute(s)", interval)
+    try:
+        scheduler.start()
+    except (KeyboardInterrupt, SystemExit):
+        logger.info("Scheduler stopped")
