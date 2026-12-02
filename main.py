@@ -9,18 +9,30 @@ Usage::
     python main.py --once           # run one check and exit
     python main.py --once --no-email
     python main.py --config path/to/config.yaml
+    python main.py --metrics        # also serve GET /health on port 9091
+
+Environment overrides (handy in Docker / Fly.io, where there is no
+config.local.yaml):
+
+    INTERNSHIPWATCH_EMAIL_PASSWORD    email password (see notifier/email.py)
+    INTERNSHIPWATCH_EMAIL_SENDER      email.sender
+    INTERNSHIPWATCH_EMAIL_RECIPIENTS  email.recipients, comma-separated
+    INTERNSHIPWATCH_DB_PATH           storage.db_path
+    LOG_LEVEL                         default for --log-level
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from monitor.health import DEFAULT_PORT, HealthState, start_health_server
 from monitor.scheduler import run_check, start_scheduler
 from notifier.email import EmailNotifier
 
@@ -28,6 +40,11 @@ logger = logging.getLogger("internshipwatch")
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 LOCAL_CONFIG_NAME = "config.local.yaml"
+LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR"]
+
+ENV_EMAIL_SENDER = "INTERNSHIPWATCH_EMAIL_SENDER"
+ENV_EMAIL_RECIPIENTS = "INTERNSHIPWATCH_EMAIL_RECIPIENTS"
+ENV_DB_PATH = "INTERNSHIPWATCH_DB_PATH"
 
 
 class ConfigError(Exception):
@@ -62,6 +79,31 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
+def apply_env_overrides(config: dict[str, Any]) -> dict[str, Any]:
+    """Apply INTERNSHIPWATCH_* environment variables on top of ``config``.
+
+    Empty variables are ignored. Recipients are comma-separated.
+    """
+    email = config.get("email")
+    if not isinstance(email, dict):
+        email = {}
+        config["email"] = email
+    sender = os.environ.get(ENV_EMAIL_SENDER, "").strip()
+    if sender:
+        email["sender"] = sender
+    recipients = [r.strip() for r in os.environ.get(ENV_EMAIL_RECIPIENTS, "").split(",") if r.strip()]
+    if recipients:
+        email["recipients"] = recipients
+    db_path = os.environ.get(ENV_DB_PATH, "").strip()
+    if db_path:
+        storage = config.get("storage")
+        if not isinstance(storage, dict):
+            storage = {}
+            config["storage"] = storage
+        storage["db_path"] = db_path
+    return config
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
     """Read, validate and normalise the YAML configuration file.
 
@@ -81,6 +123,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
     if local_path.is_file():
         config = deep_merge(config, _read_yaml(local_path))
         logger.debug("Merged local overrides from %s", local_path)
+    apply_env_overrides(config)
 
     companies = config.get("companies")
     if not isinstance(companies, list) or not companies:
@@ -149,9 +192,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="run a single check and exit")
     parser.add_argument("--no-email", action="store_true",
                         help="log new jobs instead of emailing them")
-    parser.add_argument("--log-level", default="INFO",
-                        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
-                        help="logging verbosity (default: INFO)")
+    env_level = os.environ.get("LOG_LEVEL", "").strip().upper()
+    parser.add_argument("--log-level", default=env_level if env_level in LOG_LEVELS else "INFO",
+                        choices=LOG_LEVELS,
+                        help="logging verbosity (default: $LOG_LEVEL or INFO)")
+    parser.add_argument("--metrics", action="store_true",
+                        help="serve GET /health (JSON) and /metrics on --metrics-port")
+    parser.add_argument("--metrics-port", type=int, default=DEFAULT_PORT,
+                        help=f"port for --metrics (default: {DEFAULT_PORT})")
     return parser.parse_args(argv)
 
 
@@ -169,10 +217,23 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("%s", exc)
         return 2
 
+    health = HealthState()
+    if args.metrics:
+        try:
+            start_health_server(health, port=args.metrics_port)
+        except OSError as exc:
+            logger.error("Could not start the health endpoint on port %d: %s",
+                         args.metrics_port, exc)
+            return 2
+
+    def record(new_jobs: list) -> None:
+        """Update the health endpoint after a check."""
+        health.record(len(new_jobs))
+
     if args.once:
-        run_check(config, notifier)
+        record(run_check(config, notifier))
         return 0
-    start_scheduler(config, notifier)
+    start_scheduler(config, notifier, on_complete=record)
     return 0
 
 

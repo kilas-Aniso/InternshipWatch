@@ -12,7 +12,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
@@ -262,10 +262,16 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     return new_jobs
 
 
-def start_scheduler(config: dict[str, Any], notifier: EmailNotifier | None) -> None:
+def start_scheduler(
+    config: dict[str, Any],
+    notifier: EmailNotifier | None,
+    on_complete: Callable[[list[Job]], None] | None = None,
+) -> None:
     """Run ``run_check`` every ``schedule.interval_minutes`` until interrupted.
 
-    This blocks the calling thread. Ctrl+C or SIGTERM shuts it down cleanly.
+    ``on_complete`` (optional) is called with each check's new jobs, e.g. to
+    update the health endpoint. This blocks the calling thread. Ctrl+C or
+    SIGTERM shuts it down cleanly.
     """
     schedule = config.get("schedule") or {}
     interval = max(1, int(schedule.get("interval_minutes", 60)))
@@ -278,11 +284,16 @@ def start_scheduler(config: dict[str, Any], notifier: EmailNotifier | None) -> N
         job_kwargs["next_run_time"] = datetime.now()
 
     scheduler = BlockingScheduler()
+    def scheduled_check() -> None:
+        """One scheduled run: check, then report the result."""
+        new_jobs = run_check(config, notifier)
+        if on_complete is not None:
+            on_complete(new_jobs)
+
     scheduler.add_job(
-        run_check,
+        scheduled_check,
         trigger="interval",
         minutes=interval,
-        args=[config, notifier],
         id="internshipwatch-check",
         max_instances=1,   # never let two checks overlap
         coalesce=True,     # collapse missed runs into one
