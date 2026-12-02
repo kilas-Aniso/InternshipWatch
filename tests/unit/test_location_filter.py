@@ -142,7 +142,7 @@ def test_apply_location_filter_disabled(rules):
 
 def test_run_check_applies_location_filter_after_keywords(monkeypatch, tmp_path):
     """run_check drops non-matching titles first, then filters by location."""
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Mix of titles and locations."""
         return [
             _job("1", "Toronto"),

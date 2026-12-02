@@ -47,3 +47,15 @@
 [ ] Milestone 3: Worker process (read all user configs from DB, run scrapers, email alerts per user) — Backend Engineer — Status
 [ ] Milestone 4: Deploy backend + worker on Railway, frontend on Vercel — DevOps Engineer — Status
 [ ] Milestone 5: Point internshipwatch.io at Vercel — DevOps Engineer — Status
+
+## Workday, SimplifyJobs and self-running
+
+[x] Add Playwright Workday scraper (scraper/workday.py, detector, tests) — Backend Engineer — Done
+[x] Move personal settings to git-ignored config.local.yaml; add per-company enabled flag — Backend Engineer — Done
+[ ] Workday boards (RBC, TD, Scotiabank, BMO) answer with a Cloudflare bot check; find a sanctioned data source — Product Manager — Status
+[ ] Add SimplifyJobs feed as a parallel data source — Backend Engineer — Status
+[ ] Make InternshipWatch self-running with systemd (deploy/) — DevOps Engineer — Status
+[ ] Add GitHub Actions CI workflow — DevOps Engineer — Status
+[ ] Add more Canadian tech companies to config.yaml — Backend Engineer — Status
+[ ] Full test suite and live smoke test — QA Engineer — Status
+

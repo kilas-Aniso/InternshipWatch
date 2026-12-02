@@ -224,7 +224,7 @@ def test_scheduler_runs_check_on_worker_thread(tmp_path):
     ran = threading.Event()
     results = []
 
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Return one matching job and record that the check ran."""
         return [Job("1", "SWE Intern", company["name"], "", "https://x/1", "generic")]
 

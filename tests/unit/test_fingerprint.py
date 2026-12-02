@@ -204,7 +204,7 @@ def test_multiple_null_fingerprints_allowed_after_migration(tmp_path):
 
 def test_scheduler_does_not_realert_fingerprint_duplicates(monkeypatch, tmp_path):
     """A cross-source duplicate is alerted once and never again on later runs."""
-    def fake_scrape(company, timeout):
+    def fake_scrape(company, timeout, keywords=None):
         """Return the same posting under two sources with different ids."""
         return [job(source="greenhouse", job_id="1"), job(source="simplify", job_id="zz")]
 
@@ -224,7 +224,7 @@ def test_scheduler_skips_job_already_stored_under_other_source(monkeypatch, tmp_
         db.filter_new_jobs([job(source="greenhouse", job_id="1")])
 
     monkeypatch.setattr(scheduler, "scrape_company",
-                        lambda c, t: [job(source="simplify", job_id="zz")])
+                        lambda c, t, keywords=None: [job(source="simplify", job_id="zz")])
     cfg = {"companies": [{"name": "Stripe", "url": "https://s.example"}],
            "keywords": ["intern"], "storage": {"db_path": path}}
     assert scheduler.run_check(cfg, None) == []
