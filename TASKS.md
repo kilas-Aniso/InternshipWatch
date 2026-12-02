@@ -31,6 +31,6 @@
 ## Phase 3 foundations
 
 [x] Create PHASE3_PLAN.md architecture document — Product Manager + Backend Engineer — Done
-[ ] Create FastAPI skeleton (api/) — Backend Engineer — Status
+[x] Create FastAPI skeleton (api/) — Backend Engineer — Done
 [ ] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Status
 [ ] Update project documentation for Phase 3 — DevOps Engineer — Status
