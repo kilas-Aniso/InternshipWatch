@@ -92,6 +92,11 @@
   }
   nav { display: flex; align-items: center; gap: 12px; height: 68px; }
   .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--head); font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
+  .ea-banner { background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-size: 14px; text-align: center; padding: 9px 0; }
+  .ea-banner .wrap { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .ea-banner a { color: var(--lavender); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .ea-banner a:hover { color: var(--text); }
+  .ea-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
   .nav-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .nav-gh { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 600; border-radius: 10px; transition: color .15s; }
   .nav-gh:hover { color: var(--text); }
@@ -284,8 +289,12 @@
     .faq-a { padding-right: 0; }
     .foot a { margin-left: 0; }
   }
+  @media (max-width: 430px) {
+    nav { gap: 8px; }
+    .nav-gh { display: none; }
+    .nav-right .btn-sm { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+  }
   @media (max-width: 380px) {
-    .nav-right .btn-sm { padding: 8px 12px; font-size: 13px; }
     .logo { font-size: 16px; gap: 8px; }
   }
 
@@ -326,6 +335,13 @@
     </nav>
   </div>
 </header>
+
+<div class="ea-banner" role="note">
+  <div class="wrap">
+    <span class="ea-dot" aria-hidden="true"></span>
+    Currently in early access — <a class="js-waitlist-link" href="#waitlist">join the waitlist</a>
+  </div>
+</div>
 
 <main id="main">
   <!-- HERO -->
@@ -411,7 +427,9 @@
         <h2 class="section-title">Get early access</h2>
         <p class="section-lede">Be the first to know when InternshipWatch launches as a hosted service. No setup required.</p>
 
-        <form class="wl-form" id="wl-form" action="https://formspree.io/f/REPLACE_WITH_YOUR_ID" method="POST" novalidate>
+        <form class="wl-form" id="wl-form" action="https://formspree.io/f/FORMSPREE_PLACEHOLDER" method="POST" novalidate>
+          <input type="hidden" name="_next" value="https://kilas-aniso.github.io/internshipwatch/?joined=1#waitlist">
+          <input type="hidden" name="_subject" value="New InternshipWatch waitlist signup">
           <label for="wl-email" class="skip">Email address</label>
           <input id="wl-email" type="email" name="email" placeholder="you@university.edu" autocomplete="email" required>
           <button class="btn btn-primary" type="submit">Join Waitlist</button>
@@ -495,6 +513,13 @@
   var successEl = document.getElementById("wl-success");
   var submit = form.querySelector("button[type=submit]");
 
+  // Without JS, Formspree redirects back here via _next with ?joined=1.
+  if (/[?&]joined=1(&|$)/.test(window.location.search)) {
+    form.hidden = true;
+    noteEl.hidden = true;
+    successEl.hidden = false;
+  }
+
   function showError(message) {
     errorEl.textContent = message;
     errorEl.hidden = false;
@@ -510,7 +535,7 @@
       email.focus();
       return;
     }
-    if (form.action.indexOf("REPLACE_WITH_YOUR_ID") !== -1) {
+    if (form.action.indexOf("FORMSPREE_PLACEHOLDER") !== -1) {
       showError("The waitlist isn't connected yet. Please check back soon.");
       console.warn("InternshipWatch: set the Formspree form ID in the waitlist form's action attribute.");
       return;
