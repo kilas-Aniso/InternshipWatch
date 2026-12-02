@@ -17,3 +17,4 @@
 [x] Write tests for storage module — QA Engineer — Done
 [x] Write tests for notifier module — QA Engineer — Done
 [x] Integration test: full run end to end — Tech Lead — Done
+[x] Build InternshipWatch landing page — DevOps Engineer — Done
