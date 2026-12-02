@@ -1,4 +1,4 @@
-"""End-to-end integration tests for JobWatch (owned by the Tech Lead).
+"""End-to-end integration tests for InternshipWatch (owned by the Tech Lead).
 
 These run the real ``main.main`` entry point with a real config file and a real
 SQLite database. Only the edges are faked: HTTP (``BaseScraper._get``) and SMTP
@@ -69,7 +69,7 @@ def make_fake_get(greenhouse=GREENHOUSE, lever=LEVER, html=HTML, fail_greenhouse
 @pytest.fixture
 def config_file(tmp_path, monkeypatch):
     """Write a complete config.yaml into a temp dir and return its path."""
-    monkeypatch.delenv("JOBWATCH_EMAIL_PASSWORD", raising=False)
+    monkeypatch.delenv("INTERNSHIPWATCH_EMAIL_PASSWORD", raising=False)
     cfg = {
         "companies": [
             {"name": "Acme", "url": "https://boards.greenhouse.io/acme"},
@@ -78,7 +78,7 @@ def config_file(tmp_path, monkeypatch):
         ],
         "keywords": ["intern", "internship", "co-op"],
         "schedule": {"interval_minutes": 60, "run_on_start": True},
-        "storage": {"db_path": "data/jobwatch.db"},
+        "storage": {"db_path": "data/internshipwatch.db"},
         "request_timeout": 5,
         "email": {"enabled": True, "sender": "bot@example.com", "password": "secret",
                   "recipients": ["me@example.com"]},
@@ -102,7 +102,7 @@ def test_full_run_end_to_end(config_file, tmp_path):
 
         msgs = sent_messages(smtp)
         assert len(msgs) == 1
-        assert msgs[0]["Subject"] == "JobWatch: 3 new internship postings"
+        assert msgs[0]["Subject"] == "InternshipWatch: 3 new internship postings"
         body = msgs[0].get_body(("plain",)).get_content()
         for expected in ("Software Engineering Intern", "ML Co-op (Fall)",
                          "Data Science Internship"):
@@ -116,7 +116,7 @@ def test_full_run_end_to_end(config_file, tmp_path):
         assert not smtp.called, "no email expected when nothing is new"
 
     # A relative db_path resolves against the config file's folder.
-    db_path = tmp_path / "data" / "jobwatch.db"
+    db_path = tmp_path / "data" / "internshipwatch.db"
     assert db_path.exists()
     with JobDatabase(str(db_path)) as db:
         assert db.count() == 3
@@ -137,7 +137,7 @@ def test_only_new_postings_are_alerted(config_file):
 
         msgs = sent_messages(smtp)
         assert len(msgs) == 1
-        assert msgs[0]["Subject"] == "JobWatch: 1 new internship posting"
+        assert msgs[0]["Subject"] == "InternshipWatch: 1 new internship posting"
         assert "Product Design Intern" in msgs[0].get_body(("plain",)).get_content()
 
 
@@ -164,7 +164,7 @@ def test_failed_email_is_retried_on_next_run(config_file):
         assert main.main(["--config", str(config_file), "--once"]) == 0
         msgs = sent_messages(smtp)
     assert len(msgs) == 1
-    assert msgs[0]["Subject"] == "JobWatch: 3 new internship postings"
+    assert msgs[0]["Subject"] == "InternshipWatch: 3 new internship postings"
 
 
 def test_no_email_flag_skips_smtp_even_without_credentials(tmp_path):

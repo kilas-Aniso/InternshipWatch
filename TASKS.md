@@ -1,4 +1,4 @@
-# JobWatch — Tasks
+# InternshipWatch — Tasks
 
 [x] Scaffold full folder structure — DevOps Engineer — Done
 [x] Write base.py (abstract scraper class with get_jobs() method) — Backend Engineer — Done

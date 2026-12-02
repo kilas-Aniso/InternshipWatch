@@ -1,4 +1,4 @@
-# JobWatch configuration.
+# InternshipWatch configuration.
 # Every setting lives here; nothing is hardcoded in the code.
 
 # Career pages to watch. Greenhouse and Lever URLs are detected automatically
@@ -35,7 +35,7 @@ schedule:
   run_on_start: true     # run one check immediately at startup
 
 storage:
-  db_path: jobwatch.db   # SQLite file; relative paths resolve from this config file's folder
+  db_path: internshipwatch.db   # SQLite file; relative paths resolve from this config file's folder
 
 request_timeout: 15      # seconds per HTTP request
 
@@ -44,5 +44,5 @@ email:
   smtp_host: smtp.gmail.com
   smtp_port: 587
   sender: ""             # your Gmail address
-  password: ""           # a Gmail App Password; better: leave empty and set JOBWATCH_EMAIL_PASSWORD
+  password: ""           # a Gmail App Password; better: leave empty and set INTERNSHIPWATCH_EMAIL_PASSWORD
   recipients: []         # e.g. ["you@example.com"]

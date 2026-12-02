@@ -1,6 +1,6 @@
-"""SQLite persistence and deduplication for JobWatch.
+"""SQLite persistence and deduplication for InternshipWatch.
 
-``JobDatabase`` stores every job JobWatch has seen and reports which jobs in a
+``JobDatabase`` stores every job InternshipWatch has seen and reports which jobs in a
 freshly scraped batch are new. A job is identified by the deduplication key
 ``(source, company, job_id)``, enforced by a UNIQUE constraint in the schema.
 """
@@ -51,7 +51,7 @@ class JobDatabase:
 
     Usable as a context manager::
 
-        with JobDatabase("jobwatch.db") as db:
+        with JobDatabase("internshipwatch.db") as db:
             new_jobs = db.filter_new_jobs(scraped_jobs)
     """
 

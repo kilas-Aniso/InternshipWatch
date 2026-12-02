@@ -1,11 +1,11 @@
-# JobWatch — Project Plan
+# InternshipWatch — Project Plan
 
 ## Overview
 
-JobWatch is a Python tool that monitors company career pages for new
+InternshipWatch is a Python tool that monitors company career pages for new
 internship / co-op postings and sends email alerts when something new appears.
 
-Rather than diffing raw HTML, JobWatch uses a **smart scraper** approach: it
+Rather than diffing raw HTML, InternshipWatch uses a **smart scraper** approach: it
 parses the actual job listings (via the Greenhouse and Lever JSON APIs where
 available, falling back to BeautifulSoup HTML parsing), stores each job in
 SQLite, and alerts only on jobs it has never seen before.
@@ -38,7 +38,7 @@ main.py ──► load config.yaml ──► monitor/scheduler.py (APScheduler)
 ## Folder Structure
 
 ```
-jobwatch/
+internshipwatch/
 ├── main.py
 ├── config.yaml
 ├── PROJECT_PLAN.md
@@ -146,7 +146,7 @@ class EmailNotifier:
 ```
 
 `from_config` reads the `email:` section of `config.yaml`. If the environment
-variable `JOBWATCH_EMAIL_PASSWORD` is set, it overrides `email.password`, so the
+variable `INTERNSHIPWATCH_EMAIL_PASSWORD` is set, it overrides `email.password`, so the
 secret does not have to live in the file.
 
 ## Config (`config.yaml`)
@@ -160,14 +160,14 @@ schedule:
   interval_minutes: 60
   run_on_start: true
 storage:
-  db_path: jobwatch.db
+  db_path: internshipwatch.db
 request_timeout: 15
 email:
   enabled: true
   smtp_host: smtp.gmail.com
   smtp_port: 587
   sender: ""
-  password: ""          # Gmail App Password; or set JOBWATCH_EMAIL_PASSWORD
+  password: ""          # Gmail App Password; or set INTERNSHIPWATCH_EMAIL_PASSWORD
   recipients: []
 ```
 

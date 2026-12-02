@@ -1,4 +1,4 @@
-"""JobWatch entry point.
+"""InternshipWatch entry point.
 
 Loads ``config.yaml``, sets up logging and the email notifier, then either
 runs a single check (``--once``) or starts the recurring scheduler.
@@ -24,7 +24,7 @@ import yaml
 from monitor.scheduler import run_check, start_scheduler
 from notifier.email import EmailNotifier
 
-logger = logging.getLogger("jobwatch")
+logger = logging.getLogger("internshipwatch")
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 
@@ -68,7 +68,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
 
     storage = config.setdefault("storage", {}) or {}
     config["storage"] = storage
-    db_path = Path(storage.get("db_path") or "jobwatch.db").expanduser()
+    db_path = Path(storage.get("db_path") or "internshipwatch.db").expanduser()
     if not db_path.is_absolute():
         db_path = path.parent / db_path
     storage["db_path"] = str(db_path)
@@ -93,14 +93,14 @@ def build_notifier(config: dict[str, Any], disabled: bool = False) -> EmailNotif
     except ValueError as exc:
         raise ConfigError(
             f"Email settings incomplete: {exc}. Fill in the 'email' section of "
-            "config.yaml (or set JOBWATCH_EMAIL_PASSWORD), or run with --no-email."
+            "config.yaml (or set INTERNSHIPWATCH_EMAIL_PASSWORD), or run with --no-email."
         ) from exc
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        prog="jobwatch",
+        prog="internshipwatch",
         description="Watch career pages for new internship/co-op postings.",
     )
     parser.add_argument("--config", default=str(DEFAULT_CONFIG),
@@ -116,7 +116,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run JobWatch and return a process exit code."""
+    """Run InternshipWatch and return a process exit code."""
     args = parse_args(argv)
     logging.basicConfig(
         level=args.log_level,

@@ -1,13 +1,13 @@
-# JobWatch
+# InternshipWatch
 
-JobWatch watches company career pages for new internship and co-op postings
+InternshipWatch watches company career pages for new internship and co-op postings
 and emails you when one appears. It reads the real job listings rather than
 diffing raw HTML, so you are only alerted about postings it has never seen
 before.
 
 ## How it works
 
-On every check, JobWatch does the following for each company in `config.yaml`:
+On every check, InternshipWatch does the following for each company in `config.yaml`:
 
 1. **Picks a scraper from the URL's hostname.**
    - `*.greenhouse.io`: reads the public Greenhouse JSON API
@@ -42,7 +42,7 @@ On most Linux and macOS systems the interpreter is called `python3`. Use it
 to create the virtual environment:
 
 ```bash
-cd jobwatch
+cd internshipwatch
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -99,12 +99,12 @@ is due, the missed runs are merged into a single later run.
 
 ```yaml
 storage:
-  db_path: jobwatch.db
+  db_path: internshipwatch.db
 ```
 
 The SQLite file is created on first use. A relative path is resolved from the
 **config file's folder**, not from your current directory. Delete the file to
-make JobWatch forget every job it has seen.
+make InternshipWatch forget every job it has seen.
 
 ### `request_timeout`
 
@@ -126,7 +126,7 @@ email:
   the same as running with `--no-email`.
 - `recipients` can be a list or a single address.
 - If email is enabled but `sender`, the password or `recipients` is missing,
-  JobWatch exits with an error (exit code 2) that names the missing fields.
+  InternshipWatch exits with an error (exit code 2) that names the missing fields.
 
 #### Getting a Gmail App Password
 
@@ -137,7 +137,7 @@ Password:
    are not available without it.
 2. Go to **Google Account → Security → App passwords**. If the option is not
    listed, search "App passwords" in your Google Account settings.
-3. Create an app password (any name, e.g. "JobWatch") and copy the
+3. Create an app password (any name, e.g. "InternshipWatch") and copy the
    16-character password.
 
 #### Keep the password out of the file
@@ -146,10 +146,10 @@ Set the password as an environment variable instead of writing it in
 `config.yaml`:
 
 ```bash
-export JOBWATCH_EMAIL_PASSWORD='abcd efgh ijkl mnop'
+export INTERNSHIPWATCH_EMAIL_PASSWORD='abcd efgh ijkl mnop'
 ```
 
-When `JOBWATCH_EMAIL_PASSWORD` is set and not empty, it overrides
+When `INTERNSHIPWATCH_EMAIL_PASSWORD` is set and not empty, it overrides
 `email.password`. If you must put the password in the file, do not commit
 the file.
 
@@ -236,7 +236,7 @@ python -m pytest
 ## Project structure
 
 ```
-jobwatch/
+internshipwatch/
 ├── main.py              # CLI entry point: config loading, flags, startup
 ├── config.yaml          # all settings
 ├── requirements.txt

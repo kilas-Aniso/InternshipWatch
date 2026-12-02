@@ -1,4 +1,4 @@
-"""Monitoring loop for JobWatch.
+"""Monitoring loop for InternshipWatch.
 
 This module ties the pieces together: for every configured company it picks
 a scraper, fetches the listings, keeps the ones that match the configured
@@ -135,7 +135,7 @@ def start_scheduler(config: dict[str, Any], notifier: EmailNotifier | None) -> N
         trigger="interval",
         minutes=interval,
         args=[config, notifier],
-        id="jobwatch-check",
+        id="internshipwatch-check",
         max_instances=1,   # never let two checks overlap
         coalesce=True,     # collapse missed runs into one
         **job_kwargs,
