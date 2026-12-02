@@ -406,8 +406,16 @@ The site in `website/` has two pages that share a nav, a footer, a stylesheet
   postings (hidden when the feed is empty), and the email-alert signup
   (Formspree `mnpdezwp`).
 - **Opportunities** (`opportunities.html`): a table (Company | Role |
-  Location | Date Posted | Apply) of every internship posted in the last 3
-  weeks, with location and source filters. `internships.html` redirects here.
+  Location | Date Posted | Apply) of every **open** internship, newest
+  posting first, with location, "posted in the last 7 days" and source
+  filters. `internships.html` redirects here.
+
+The feed holds open postings only. On every check the worker removes a
+posting once its source stops listing it (it closed). It only does this for
+sources that actually answered on that check, so a board or feed that fails
+to load can't wipe out its postings. Those stay up for at most
+`feed.max_age_days` (21) after they were found. Open postings missing from
+the feed are added back.
 
 Website signups get real alerts; see `deploy/subscribers-README.md`. It deploys to GitHub Pages automatically on
 every push to `main` that changes it (`.github/workflows/deploy-website.yml`).

@@ -1,41 +1,42 @@
 // Shared job-feed helpers for index.html and opportunities.html.
-// Loads ./jobs.json (written by the worker), keeps internships POSTED in the
-// last 3 weeks (falling back to the date we found it when a source gives no
-// posting date), newest first. Feed data is only ever rendered as text.
+// Loads ./jobs.json (written by the worker: every OPEN posting; closed ones
+// are removed by the worker) and sorts it by posting date, newest first,
+// falling back to the date we found it when a source gives no posting date.
+// Feed data is only ever rendered as text.
 (function () {
   "use strict";
 
-  var WINDOW_DAYS = 21;
+  var DAY_MS = 864e5;
   var CANADA = /\b(canada|canadian|toronto|vancouver|montr[eé]al|calgary|ottawa|waterloo|kitchener|edmonton|winnipeg|halifax|qu[eé]bec|ontario|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|victoria|mississauga|markham|burnaby)\b/i;
   var PROVINCE = /(^|[\s,(])(ON|BC|AB|QC|MB|SK|NS|NB|NL|PE)(?![A-Za-z])/;   // case-sensitive: "Toronto, ON"
   var REMOTE = /\b(remote|anywhere)\b/i;
   var DATE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-  function normalise(j, cutoff) {
+  function normalise(j) {
     if (!j || typeof j.title !== "string" || typeof j.company !== "string" ||
         typeof j.url !== "string" || !/^https?:\/\//i.test(j.url)) return null;
     var postedMs = Date.parse(j.posted_at);
     var posted = !isNaN(postedMs);
     var dateMs = posted ? postedMs : Date.parse(j.found_at);
-    if (isNaN(dateMs) || dateMs < cutoff) return null;
+    if (isNaN(dateMs)) return null;
     var loc = typeof j.location === "string" ? j.location : "";
     return {
       title: j.title, company: j.company, url: j.url, location: loc,
       source: typeof j.source === "string" ? j.source : "",
       dateMs: dateMs, posted: posted,
+      ageDays: (Date.now() - dateMs) / DAY_MS,
       isCanada: CANADA.test(loc) || PROVINCE.test(loc),
       isRemote: REMOTE.test(loc)
     };
   }
 
-  /** Resolve to the jobs in the window, newest first ([] if the file is empty); reject on fetch errors. */
+  /** Resolve to the open jobs, newest first ([] if the file is empty); reject on fetch errors. */
   function loadJobs() {
     return fetch("./jobs.json?t=" + Date.now(), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
-        var cutoff = Date.now() - WINDOW_DAYS * 864e5;
         return (Array.isArray(data) ? data : [])
-          .map(function (j) { return normalise(j, cutoff); })
+          .map(normalise)
           .filter(Boolean)
           .sort(function (a, b) { return b.dateMs - a.dateMs; });
       });
@@ -87,5 +88,5 @@
     return tr;
   }
 
-  window.InternshipWatch = { loadJobs: loadJobs, row: row, el: el, WINDOW_DAYS: WINDOW_DAYS };
+  window.InternshipWatch = { loadJobs: loadJobs, row: row, el: el };
 })();

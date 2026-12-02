@@ -145,14 +145,15 @@ schedule:
   interval_minutes: 20   # how often to check all companies
   run_on_start: true     # run one check immediately at startup
 
-# Public job feed shown on the website (website/jobs.json). After each check
-# with new (delivered) jobs, jobs found in the last `max_age_days` (newest
-# first, at most `max_entries`) are written to `path`; if the GITHUB_TOKEN
-# env var is set, the same update is committed to github_repo.
+# Public job feed shown on the website (website/jobs.json): every OPEN posting.
+# Each check adds new jobs and removes postings their source no longer lists
+# (closed). If a source can't be reached, its postings stay for up to
+# `max_age_days` after they were found. Newest posting first, at most
+# `max_entries`. With GITHUB_TOKEN set, changes are committed to github_repo.
 feed:
   enabled: true
   path: website/jobs.json
-  max_entries: 500
+  max_entries: 1000
   max_age_days: 21
   github_repo: kilas-Aniso/internshipwatch
   github_path: website/jobs.json

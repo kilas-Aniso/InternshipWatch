@@ -325,7 +325,9 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
                 )
                 new_jobs = [j for j in new_jobs if j.source not in new_sources]
     if quiet:
-        update_feed(config, quiet, current_jobs=unique)
+        # Jobs still to be emailed join the website only once they're delivered.
+        pending = set(new_jobs)
+        update_feed(config, quiet, current_jobs=[j for j in unique if j not in pending])
 
     logger.info("Check complete: %d matching, %d new", matching_count, len(new_jobs))
     if not new_jobs:

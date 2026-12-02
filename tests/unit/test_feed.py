@@ -93,9 +93,9 @@ def test_merge_without_age_limit_keeps_old_entries():
     assert merge_feed([old], []) == [old]
 
 
-def test_defaults_are_500_entries_and_21_days():
-    """The documented defaults."""
-    assert feed.DEFAULT_MAX_ENTRIES == 500 and feed.DEFAULT_MAX_AGE_DAYS == 21
+def test_defaults_are_1000_entries_and_21_days():
+    """The documented defaults (every open posting, so a higher cap)."""
+    assert feed.DEFAULT_MAX_ENTRIES == 1000 and feed.DEFAULT_MAX_AGE_DAYS == 21
 
 
 def test_update_feed_prunes_old_entries_on_write(tmp_path):
@@ -459,7 +459,9 @@ def test_update_without_new_jobs_or_dates_does_nothing(tmp_path, monkeypatch):
     path = tmp_path / "jobs.json"
     write_feed_atomic(path, [_entry(1)])
     before = path.stat().st_mtime_ns
-    update_feed({"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}, [], current_jobs=[_job(5)])
+    update_feed({"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}, [], current_jobs=[_job(1)])
+    assert path.stat().st_mtime_ns == before
+    update_feed({"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}, [], current_jobs=[])
     assert path.stat().st_mtime_ns == before
 
 
@@ -468,3 +470,72 @@ def test_publish_no_commit_when_only_field_order_differs(github):
     github["remote"] = [{k: v for k, v in _entry(1).items() if k != "posted_at"}]
     assert publish_to_github([], "o/r", "tok") is True
     assert github["puts"] == []
+
+
+# --- open postings: closed ones are removed ---------------------------------------------
+
+
+def _open(*jobs):
+    """OpenPostings for ``jobs``, stamped NOW."""
+    return feed.OpenPostings(jobs, NOW)
+
+
+def test_closed_posting_is_removed_open_ones_kept_regardless_of_age():
+    """Its board answered without it: removed. Still listed: kept even if found long ago."""
+    old = _iso(NOW_DT - timedelta(days=90))
+    merged = merge_feed([_entry(1, old), _entry(2)], [], max_age_days=21, now=NOW_DT,
+                        open_postings=_open(_job(1)))
+    assert [e["url"] for e in merged] == ["https://x/1"]
+
+
+def test_unreachable_source_keeps_its_postings_within_grace_period():
+    """A board that returned nothing (e.g. failed) can't close postings; the 21-day grace applies."""
+    existing = [_entry(1), job_to_entry(_job(2, company="Cohere", source="ashby"), YESTERDAY),
+                job_to_entry(_job(3, company="Cohere", source="ashby"), _iso(NOW_DT - timedelta(days=30)))]
+    merged = merge_feed(existing, [], max_age_days=21, now=NOW_DT, open_postings=_open(_job(1)))
+    assert [e["url"] for e in merged] == ["https://x/1", "https://x/2"]
+
+
+def test_feed_sources_close_as_a_whole():
+    """For SimplifyJobs/community the whole feed is one unit: any listing proves it loaded."""
+    a = _job(1, company="Acme", source="community")
+    b = _job(2, company="Beta", source="community")
+    merged = merge_feed([job_to_entry(a, YESTERDAY), job_to_entry(b, YESTERDAY)], [], now=NOW_DT,
+                        open_postings=_open(_job(3, company="Gamma", source="community")))
+    assert [e["url"] for e in merged] == ["https://x/3"]
+
+
+def test_open_postings_missing_from_feed_are_added():
+    """Anything open but not in the feed (e.g. dropped earlier) is added, found now."""
+    merged = merge_feed([], [], now=NOW_DT, open_postings=_open(_job(4)))
+    assert [(e["url"], e["found_at"]) for e in merged] == [("https://x/4", NOW)]
+
+
+def test_existing_entry_keeps_its_found_date_when_still_open():
+    """Re-confirming an open posting doesn't reset when it was found."""
+    merged = merge_feed([_entry(1, YESTERDAY)], [], now=NOW_DT, open_postings=_open(_job(1)))
+    assert merged[0]["found_at"] == YESTERDAY
+
+
+def test_commit_message_counts_added_and_closed():
+    """Messages describe the change."""
+    msg = feed.feed_commit_message
+    assert msg([_entry(1)], [_entry(1), _entry(2)]) == "chore: update job feed (+1)"
+    assert msg([_entry(1), _entry(2)], [_entry(1)]) == "chore: update job feed (-1 closed)"
+    assert msg([_entry(1)], [_entry(2)]) == "chore: update job feed (+1, -1 closed)"
+    assert msg([_entry(1)], [_entry(1)]) == "chore: update job feed (posting dates)"
+    assert "skip" not in msg([], [_entry(1)]).lower()
+
+
+def test_update_removes_closed_postings_and_publishes(github, tmp_path, monkeypatch):
+    """A check with no new jobs still removes closed postings, locally and on GitHub."""
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(1), _entry(2)])
+    github["remote"] = [_entry(1), _entry(2)]
+    update_feed({"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}, [],
+                current_jobs=[_job(2)])
+    assert [e["url"] for e in load_feed(path)] == ["https://x/2"]
+    (put,) = github["puts"]
+    assert put["message"] == "chore: update job feed (-1 closed)"
+
