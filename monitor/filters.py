@@ -44,6 +44,12 @@ DEFAULT_LOCATION_BLOCK: tuple[str, ...] = (
     "los angeles", "nyc", "sf", "bay area",
 )
 
+# A Canadian province/territory code after a place name: "Markham, ON",
+# "Longueuil, QC", "Toronto-ON". Case-sensitive, so "on" in "Remote on-site" doesn't count.
+CANADIAN_PROVINCE_RE = re.compile(
+    r"(?:^|[\s,(/-])(ON|BC|AB|QC|MB|SK|NS|NB|NL|PE|PEI|YT|NT|NU)(?![A-Za-z])"
+)
+
 # Outcomes of check_location().
 LOCATION_KEEP_EMPTY = "kept: no location"
 LOCATION_KEEP_ALLOWED = "kept: allowed"
@@ -81,7 +87,8 @@ def check_location(
     Rules, applied in order and case-insensitively:
 
     1. Empty or missing location: keep (many postings leave it blank).
-    2. Contains an allowed term (a Canadian place, "remote", "anywhere"): keep.
+    2. Contains an allowed term (a Canadian place, "remote", "anywhere") or a
+       Canadian province code after a place ("Markham, ON"): keep.
        This means "Remote, USA" and "Toronto or New York" are kept.
     3. Contains a blocked term (a US city, with no "remote"): skip.
     4. Anything else (e.g. "London", "Singapore", "United States"): skip,
@@ -90,7 +97,7 @@ def check_location(
     if not isinstance(location, str) or not location.strip():
         return LOCATION_KEEP_EMPTY
     normalised = _normalise_location(location)
-    if any(_contains_term(normalised, term) for term in allow):
+    if any(_contains_term(normalised, term) for term in allow) or CANADIAN_PROVINCE_RE.search(location):
         return LOCATION_KEEP_ALLOWED
     if any(_contains_term(normalised, term) for term in block):
         return LOCATION_SKIP_BLOCKED

@@ -196,6 +196,10 @@ class JobDatabase:
             raise
         return new_jobs
 
+    def sources(self) -> set[str]:
+        """Return every source that has at least one recorded job."""
+        return {row[0] for row in self._db.execute("SELECT DISTINCT source FROM jobs")}
+
     def count(self) -> int:
         """Return the number of stored jobs."""
         return int(self._db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])

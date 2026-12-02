@@ -12,6 +12,13 @@ from scraper.greenhouse import GreenhouseScraper
 from scraper.lever import LeverScraper
 from scraper.workday import WorkdayScraper
 
+# Feed sources: lists covering many companies, fetched once per check by the
+# scheduler itself (they have no company URL, so detect_platform() never
+# returns them):
+#   "simplify"  - scraper.simplify.fetch_simplify_jobs  (config sources.simplify)
+#   "community" - scraper.community.fetch_community_repo (config sources.community)
+FEED_SOURCES: tuple[str, ...] = ("simplify", "community")
+
 _SCRAPERS: dict[str, type[BaseScraper]] = {
     "greenhouse": GreenhouseScraper,
     "lever": LeverScraper,

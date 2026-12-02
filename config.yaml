@@ -85,6 +85,7 @@ keywords:
   - intern
   - internship
   - co-op
+  - coop
   - "2027"
 
 # Location filter, applied after keyword matching. These match the job's
@@ -135,6 +136,10 @@ sources:
   simplify: true
   simplify_url: "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md"
   # New-grad roles instead/as well: SimplifyJobs/New-Grad-Positions/dev/README.md
+  # Canadian Tech Internships 2027: community-maintained list of Canadian roles.
+  # Postings also listed by another source (same apply URL) are skipped.
+  community: true
+  community_url: "https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md"
 
 schedule:
   interval_minutes: 20   # how often to check all companies
