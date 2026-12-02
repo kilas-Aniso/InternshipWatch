@@ -129,7 +129,7 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     seen_fps: set[str] = set()
     for job in matching:
         key = (job.source, job.company, job.job_id)
-        fp = make_fingerprint(job.company, job.title)
+        fp = make_fingerprint(job.company, job.title, job.location)
         if key in seen_keys or (fp is not None and fp in seen_fps):
             continue
         seen_keys.add(key)
