@@ -16,9 +16,10 @@ SQLite, and alerts only on jobs it has never seen before.
 main.py ──► load config.yaml ──► monitor/scheduler.py (APScheduler)
                                         │  every N minutes
                                         ▼
-                       for each company in config:
+                       for each company in config (in parallel, ≤8 threads):
                          monitor/detector.py → pick scraper
                          scraper/*.py        → get_jobs()
+                       then, on the collected results:
                          keyword filter      (intern, co-op, ...)
                          storage/db.py       → keep only unseen jobs, store them
                                         │
@@ -42,6 +43,7 @@ internshipwatch/
 ├── main.py
 ├── config.yaml
 ├── PROJECT_PLAN.md
+├── PHASE3_PLAN.md
 ├── TASKS.md
 ├── requirements.txt
 ├── README.md
@@ -50,6 +52,7 @@ internshipwatch/
 │   ├── base.py
 │   ├── greenhouse.py
 │   ├── lever.py
+│   ├── ashby.py
 │   └── generic.py
 ├── monitor/
 │   ├── __init__.py
@@ -58,9 +61,12 @@ internshipwatch/
 ├── storage/
 │   ├── __init__.py
 │   └── db.py
-└── notifier/
-    ├── __init__.py
-    └── email.py
+├── notifier/
+│   ├── __init__.py
+│   └── email.py
+├── api/          # Phase 3 FastAPI skeleton
+├── website/      # landing page
+└── tests/        # tests/unit/ for newer modules
 ```
 
 ## Team Roles
@@ -68,11 +74,13 @@ internshipwatch/
 | Role | Owns |
 |---|---|
 | Tech Lead | Architecture, integration, `main.py`, `monitor/scheduler.py`, `config.yaml`, `PROJECT_PLAN.md`, `TASKS.md` |
-| Backend Engineer | `scraper/base.py`, `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/generic.py`, `monitor/detector.py` |
+| Backend Engineer | `scraper/base.py`, `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/ashby.py`, `scraper/generic.py`, `monitor/detector.py`, `api/` |
 | Data Engineer | `storage/db.py`, the SQLite schema, deduplication logic |
 | Platform Engineer | `notifier/email.py`, SMTP setup, email formatting |
 | DevOps Engineer | `requirements.txt`, `README.md`, folder scaffolding |
 | QA Engineer | `tests/` for every module once built |
+| Frontend Developer | `website/` |
+| Product Manager | `PHASE3_PLAN.md`, roadmap and priorities |
 
 Engineers only edit the files they own.
 
@@ -103,19 +111,21 @@ class BaseScraper(ABC):
 Scrapers raise `ScraperError` (defined in `base.py`) on network or parse failure.
 They return **all** listings; keyword filtering happens in the scheduler.
 
-### `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/generic.py` (Backend)
+### `scraper/greenhouse.py`, `scraper/lever.py`, `scraper/ashby.py`, `scraper/generic.py` (Backend)
 
-`GreenhouseScraper`, `LeverScraper` and `GenericScraper` subclass `BaseScraper`.
+`GreenhouseScraper`, `LeverScraper`, `AshbyScraper` and `GenericScraper` subclass `BaseScraper`.
 
 - Greenhouse: `https://boards.greenhouse.io/<token>` or `https://job-boards.greenhouse.io/<token>`
   → `https://boards-api.greenhouse.io/v1/boards/<token>/jobs`
 - Lever: `https://jobs.lever.co/<company>` → `https://api.lever.co/v0/postings/<company>?mode=json`
+- Ashby: `https://jobs.ashbyhq.com/<org>` → `https://api.ashbyhq.com/posting-api/job-board/<org>`;
+  job IDs are `ashby:<org>:<id>`
 - Generic: fetch the HTML and heuristically extract `<a>` links that look like job postings.
 
 ### `monitor/detector.py` (Backend)
 
 ```python
-def detect_platform(url: str) -> str: ...   # "greenhouse" | "lever" | "generic"
+def detect_platform(url: str) -> str: ...   # "greenhouse" | "lever" | "ashby" | "generic"
 def get_scraper(company: str, url: str, timeout: int = 15) -> BaseScraper: ...
 ```
 
@@ -129,9 +139,14 @@ class JobDatabase:
     def filter_new_jobs(self, jobs: list[Job]) -> list[Job]: ...  # inserts unseen jobs, returns them
     def close(self) -> None: ...
     # also usable as a context manager
+
+def make_fingerprint(company: str, title: str) -> str | None: ...
 ```
 
-Deduplication key: `(source, company, job_id)`.
+A job is a duplicate if its key `(source, company, job_id)` **or** its
+fingerprint (lowercase `company + title`, alphanumerics only) is already
+stored. Both are UNIQUE in the schema. Older databases gain the nullable
+`fingerprint` column automatically on open.
 
 ### `notifier/email.py` (Platform Engineer)
 
@@ -176,3 +191,21 @@ email:
 - Every module, class and public function has a docstring.
 - No credentials in code. They come from `config.yaml` (or the environment override).
 - `TASKS.md` is updated immediately after every completed task.
+
+## Phase 3: Hosted SaaS
+
+Phase 1 (this document: the local, self-hosted tool) is **complete**. Phase 3
+turns it into a hosted service: users sign up on the website, manage
+companies and keywords in a dashboard, and a cloud worker monitors and emails
+them. Planned stack: Next.js on Vercel, a FastAPI backend, Supabase (Postgres
+and auth), and an APScheduler worker.
+
+The scrapers, detector, keyword matching, parallel fetcher, fingerprint and
+email notifier are reused as a library.
+
+**→ Full architecture, schema, milestones and costs: [PHASE3_PLAN.md](PHASE3_PLAN.md)**
+
+Progress so far:
+
+- `api/`: FastAPI skeleton (`/health` works; the company and keyword routes are stubs returning 501)
+- `website/`: SaaS landing page with an early-access waitlist
