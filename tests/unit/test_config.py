@@ -75,3 +75,27 @@ def test_disabled_companies_are_not_fetched(monkeypatch, tmp_path):
            "keywords": ["intern"], "storage": {"db_path": str(tmp_path / "j.db")}}
     scheduler.run_check(cfg, None)
     assert sorted(fetched) == ["A", "C"]
+
+
+def test_platform_mismatch_is_logged(monkeypatch, caplog):
+    """A `platform` that disagrees with the URL logs a warning; the URL wins."""
+    class FakeScraper:
+        """Returns no jobs."""
+
+        def get_jobs(self):
+            """No jobs."""
+            return []
+
+    monkeypatch.setattr(scheduler, "get_scraper", lambda *a, **k: FakeScraper())
+    scheduler.scrape_company({"name": "Acme", "url": "https://jobs.ashbyhq.com/acme",
+                              "platform": "greenhouse"}, timeout=5)
+    assert "config says platform 'greenhouse' but the URL looks like 'ashby'" in caplog.text
+
+
+def test_matching_platform_is_silent(monkeypatch, caplog):
+    """A correct `platform` field produces no warning."""
+    monkeypatch.setattr(scheduler, "get_scraper",
+                        lambda *a, **k: type("S", (), {"get_jobs": lambda self: []})())
+    scheduler.scrape_company({"name": "Acme", "url": "https://jobs.ashbyhq.com/acme",
+                              "platform": "ashby"}, timeout=5)
+    assert "config says platform" not in caplog.text

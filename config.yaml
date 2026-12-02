@@ -4,24 +4,58 @@
 # Career pages to watch. Greenhouse, Lever and Ashby URLs are detected automatically
 # and read through their JSON APIs; Workday (*.myworkdayjobs.com) boards are read
 # with a headless browser; any other URL uses the generic HTML scraper.
+# `platform` is informational (detection uses the URL); a mismatch is logged.
 # Add `enabled: false` to a company to keep it listed but skip it.
 companies:
   - name: Cohere
     url: https://jobs.ashbyhq.com/cohere
+    platform: ashby
   - name: Shopify
     url: https://boards.greenhouse.io/shopify
+    platform: greenhouse
+    enabled: false   # board returns 404 (custom careers site); covered by SimplifyJobs
   - name: Stripe
     url: https://boards.greenhouse.io/stripe
+    platform: greenhouse
   - name: Khan Academy
     url: https://boards.greenhouse.io/khanacademy
+    platform: greenhouse
   - name: Harvey
     url: https://jobs.ashbyhq.com/harvey
+    platform: ashby
   - name: StackAdapt
     url: https://boards.greenhouse.io/stackadapt
+    platform: greenhouse
   - name: Superhuman
     url: https://jobs.lever.co/superhuman
+    platform: lever
+    enabled: false   # board returns 404 (custom careers site); covered by SimplifyJobs
   - name: Mercury
     url: https://boards.greenhouse.io/mercury
+    platform: greenhouse
+
+  # Canadian tech companies (ATS boards verified 2026-12)
+  - name: Wealthsimple
+    url: https://jobs.ashbyhq.com/wealthsimple
+    platform: ashby
+  - name: Hootsuite
+    url: https://boards.greenhouse.io/hootsuite
+    platform: greenhouse
+  - name: Lightspeed
+    url: https://jobs.ashbyhq.com/lightspeedhq
+    platform: ashby
+  - name: Klue
+    url: https://jobs.ashbyhq.com/klue
+    platform: ashby
+  - name: Float
+    url: https://jobs.ashbyhq.com/float
+    platform: ashby
+  - name: Clearco
+    url: https://jobs.ashbyhq.com/clearco
+    platform: ashby
+  # Not added: Nuvei and Properly (no public Greenhouse/Lever/Ashby board found);
+  # Shopify (own careers site; its Workday URL doesn't exist). Shopify postings
+  # still arrive through the SimplifyJobs feed.
 
   # Workday boards (need: pip install playwright && playwright install chromium).
   # Disabled: as of 2026-12 these boards answer automated browsers with a
@@ -29,15 +63,19 @@ companies:
   # to bypass bot checks. Set enabled: true to try again.
   - name: RBC
     url: https://rbc.wd3.myworkdayjobs.com/en-US/RBC_Careers
+    platform: workday
     enabled: false
   - name: TD Bank
     url: https://td.wd3.myworkdayjobs.com/en-US/TD_Bank_Careers
+    platform: workday
     enabled: false
   - name: Scotiabank
     url: https://scotiabank.wd3.myworkdayjobs.com/en-US/SCOTIAJOBS
+    platform: workday
     enabled: false
   - name: BMO
     url: https://bmo.wd3.myworkdayjobs.com/en-US/External
+    platform: workday
     enabled: false
 
 # A job is reported only if its title contains one of these as a whole word
