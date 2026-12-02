@@ -13,7 +13,8 @@ primary_region = "yyz"           # Toronto, closest to Canada
 [env]
   LOG_LEVEL = "INFO"
   INTERNSHIPWATCH_DB_PATH = "/app/data/internshipwatch.db"
-  # Email password, sender and recipients are secrets: `fly secrets set ...`
+  INTERNSHIPWATCH_FEED_PATH = "/app/data/jobs.json"
+  # Email password, sender, recipients and GITHUB_TOKEN are secrets: `fly secrets set ...`
 
 [processes]
   # --metrics serves /health and /metrics on 9091 (used by the checks below).

@@ -3,6 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # The worker commits website/jobs.json whenever it finds new jobs; those
+    # data-only commits don't need tests. (Not [skip ci]: that would also skip
+    # the website deploy that publishes the feed.)
+    paths-ignore:
+      - "website/jobs.json"
   pull_request:
     branches: [main]
 

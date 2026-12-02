@@ -103,5 +103,5 @@ def _isolate_from_env(monkeypatch):
     """
     for var in ("INTERNSHIPWATCH_DB_PATH", "INTERNSHIPWATCH_EMAIL_SENDER",
                 "INTERNSHIPWATCH_EMAIL_RECIPIENTS", "INTERNSHIPWATCH_EMAIL_PASSWORD",
-                "LOG_LEVEL"):
+                "INTERNSHIPWATCH_FEED_PATH", "GITHUB_TOKEN", "LOG_LEVEL"):
         monkeypatch.delenv(var, raising=False)

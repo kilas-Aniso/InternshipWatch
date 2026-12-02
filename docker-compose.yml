@@ -13,6 +13,7 @@ services:
     env_file: .env
     environment:
       INTERNSHIPWATCH_DB_PATH: /app/data/internshipwatch.db
+      INTERNSHIPWATCH_FEED_PATH: /app/data/jobs.json
     # --metrics serves GET /health on 9091 for the healthcheck below.
     command: ["python", "main.py", "--metrics"]
     volumes:

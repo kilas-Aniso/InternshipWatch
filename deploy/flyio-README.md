@@ -66,6 +66,20 @@ the worker as environment variables. Put single quotes around the
 password, because App Passwords contain spaces. To list the names, but not
 the values: `fly secrets list`.
 
+### Optional: the live job feed on the website
+
+The worker needs a GitHub personal access token to publish `jobs.json`
+to the website. Set it with:
+
+```bash
+flyctl secrets set GITHUB_TOKEN='your-token'
+```
+
+The worker commits through GitHub's API using the token, so no git
+credentials are stored in the image or on disk. See
+[github-token-README.md](github-token-README.md) for creating a token
+that can only touch this one repository.
+
 ## 6. Deploy
 
 ```bash

@@ -298,6 +298,25 @@
     .logo { font-size: 16px; gap: 8px; }
   }
 
+  /* ---------- LIVE FEED ---------- */
+  .feed-head { display: flex; align-items: center; gap: 12px; }
+  .live-dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--green); flex: none; }
+  .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: live-pulse 2s ease-out infinite; }
+  @keyframes live-pulse { from { transform: scale(1); opacity: .7; } to { transform: scale(2.6); opacity: 0; } }
+  .feed-meta { color: var(--dim); font-size: 14px; margin-top: 28px; min-height: 20px; }
+  .feed-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; opacity: 0; transform: translateY(6px); transition: opacity .5s ease, transform .5s ease; }
+  .feed-list.is-loaded { opacity: 1; transform: none; }
+  .job-card { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 18px 20px; background: var(--surface); border: 1px solid rgba(91, 107, 248, 0.28); border-radius: var(--radius); text-decoration: none; transition: border-color .15s, transform .15s; }
+  .job-card:hover, .job-card:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
+  .job-company { font-family: var(--head); font-weight: 600; font-size: 17px; color: var(--text); }
+  .job-title { color: var(--lavender); font-size: 15px; line-height: 1.4; }
+  .job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: auto; padding-top: 8px; color: var(--muted); font-size: 13px; }
+  .job-badge { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+  .feed-empty { grid-column: 1 / -1; padding: 28px; text-align: center; color: var(--muted); background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--radius); }
+  .feed-more { display: inline-block; margin-top: 18px; color: var(--lavender); font-weight: 600; font-size: 15px; }
+  .feed-more:hover { color: var(--text); }
+  @media (max-width: 720px) { .feed-list { grid-template-columns: 1fr; } }
+
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -376,6 +395,21 @@
         <div class="stat"><div class="stat-num">3</div><div class="stat-label">Hiring Platforms Supported</div></div>
         <div class="stat"><div class="stat-num">&lt;2 s</div><div class="stat-label">To Check Every Company</div></div>
       </div>
+    </div>
+  </section>
+
+  <!-- LIVE FEED -->
+  <section id="feed" aria-labelledby="feed-title">
+    <div class="wrap">
+      <div class="eyebrow">Live data</div>
+      <div class="feed-head">
+        <span class="live-dot" aria-hidden="true"></span>
+        <h2 class="section-title" id="feed-title">Live Internship Feed</h2>
+      </div>
+      <p class="section-lede">Checked every 20 minutes — Canada and Remote only</p>
+      <p class="feed-meta" id="feed-updated" aria-live="polite"></p>
+      <ul class="feed-list" id="feed-list" aria-busy="true"></ul>
+      <a class="feed-more" id="feed-more" href="https://github.com/kilas-Aniso/internshipwatch/blob/main/website/jobs.json" target="_blank" rel="noopener" hidden>View all on GitHub →</a>
     </div>
   </section>
 
@@ -559,6 +593,83 @@
       submit.textContent = "Join Waitlist";
     });
   });
+})();
+</script>
+<script>
+// Live feed: renders ./jobs.json (written by the worker) as job cards.
+(function () {
+  "use strict";
+  var MAX_SHOWN = 10;
+  var SOURCES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", simplify: "SimplifyJobs", workday: "Workday", generic: "Company site" };
+  var list = document.getElementById("feed-list");
+  var updated = document.getElementById("feed-updated");
+  var more = document.getElementById("feed-more");
+
+  function timeAgo(iso) {
+    var then = Date.parse(iso);
+    if (isNaN(then)) return "";
+    var s = Math.max(0, (Date.now() - then) / 1000);
+    if (s < 60) return "just now";
+    var units = [["day", 86400], ["hour", 3600], ["minute", 60]];
+    for (var i = 0; i < units.length; i++) {
+      var n = Math.floor(s / units[i][1]);
+      if (n >= 1) return n + " " + units[i][0] + (n === 1 ? "" : "s") + " ago";
+    }
+    return "just now";
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;   // textContent only: feed data is never parsed as HTML
+    return node;
+  }
+
+  function card(job) {
+    var li = document.createElement("li");
+    var a = el("a", "job-card");
+    a.href = job.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.appendChild(el("span", "job-company", job.company));
+    a.appendChild(el("span", "job-title", job.title));
+    var meta = el("span", "job-meta");
+    if (job.location) meta.appendChild(el("span", "", job.location));
+    meta.appendChild(el("span", "job-badge", SOURCES[job.source] || job.source || "Job board"));
+    var ago = timeAgo(job.found_at);
+    if (ago) meta.appendChild(el("span", "", "found " + ago));
+    a.appendChild(meta);
+    li.appendChild(a);
+    return li;
+  }
+
+  function done() {
+    list.setAttribute("aria-busy", "false");
+    requestAnimationFrame(function () { list.classList.add("is-loaded"); });
+  }
+
+  fetch("./jobs.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (data) {
+      var jobs = (Array.isArray(data) ? data : []).filter(function (j) {
+        return j && typeof j.title === "string" && typeof j.company === "string" &&
+               typeof j.url === "string" && /^https?:\/\//i.test(j.url);
+      });
+      jobs.sort(function (a, b) { return (Date.parse(b.found_at) || 0) - (Date.parse(a.found_at) || 0); });
+      if (!jobs.length) {
+        list.appendChild(el("li", "feed-empty", "No new postings yet — check back soon"));
+      } else {
+        jobs.slice(0, MAX_SHOWN).forEach(function (job) { list.appendChild(card(job)); });
+        var ago = timeAgo(jobs[0].found_at);
+        if (ago) updated.textContent = "Last updated: " + ago;
+        more.hidden = false;
+      }
+      done();
+    })
+    .catch(function () {
+      list.appendChild(el("li", "feed-empty", "The feed couldn't be loaded right now — check back soon"));
+      done();
+    });
 })();
 </script>
 </body>

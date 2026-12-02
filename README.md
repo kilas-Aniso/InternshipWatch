@@ -370,6 +370,15 @@ serve `GET /health` on port 9091:
 The landing page in `website/` deploys to GitHub Pages automatically on every
 push to `main` that changes it (`.github/workflows/deploy-website.yml`).
 
+### Live Internship Feed
+
+After every check that finds and delivers new jobs, the worker writes the
+newest 50 to a feed file (`feed:` in `config.yaml`; locally that's
+`website/jobs.json`). If `GITHUB_TOKEN` is set, it also commits the update to
+`website/jobs.json` on GitHub through the API, which redeploys the site. The
+page loads `./jobs.json` and shows the 10 most recent postings. To set up the
+token, see [deploy/github-token-README.md](deploy/github-token-README.md).
+
 ## Running tests
 
 With the virtual environment active, run this from the project root:
