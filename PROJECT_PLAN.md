@@ -32,9 +32,17 @@ and publishes every open posting to the website.
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
 
-**Health check (2026-12-02):** 543 tests pass, and CI and the website deploy
+**Health check (2026-12-02):** 562 tests pass, and CI and the website deploy
 are green. All 12 enabled boards and both feeds respond, and the live site
 shows no JS or HTTP errors.
+
+**Incident (2026-12-02, 10:37–15:32 UTC):** the 256 MB worker stalled. Its
+requests failed with SSL errors, logs arrived minutes late, and SSH timed
+out. One check never finished, which blocked every later check for about
+three hours. Most likely memory pressure (about 66 MB free after a check, no
+swap). Fixes: a 10-minute time limit per check, `/health` answering 503 when
+no check has finished for an hour, a watchdog that exits so Fly restarts the
+worker, `[[restart]] policy = "always"` and 512 MB in `fly.toml`.
 
 ---
 
@@ -44,7 +52,8 @@ shows no JS or HTTP errors.
 main.py  ──► config.yaml (+ git-ignored config.local.yaml, + env vars)
    │         flags: --once  --no-email  --log-level  --metrics  --rebuild-feed
    ▼
-monitor/scheduler.py  (APScheduler, every 20 min, runs once at start)
+monitor/scheduler.py  (APScheduler, every 20 min, runs once at start;
+   │                   10-min limit per check: unanswered sources are abandoned as failed)
    │
    ├─ company boards, in parallel (≤8 threads): detector.py picks the scraper
    │     greenhouse.py | lever.py | ashby.py | workday.py (Playwright) | generic.py
@@ -123,7 +132,7 @@ the worker's feed commits.
 
 | Piece | Where | Details |
 |---|---|---|
-| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 256 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private); deploy with `flyctl deploy --ha=false` |
+| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for an hour, and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
 | Database | Fly volume `internshipwatch_data` at `/app/data` | `INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`, `INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json`; 1 GB, daily snapshots |
 | Secrets (`fly secrets`) | never in repo or image | `INTERNSHIPWATCH_EMAIL_PASSWORD` (16-letter Gmail App Password), `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`, `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write), `INTERNSHIPWATCH_SUBSCRIBERS` (comma-separated signups) |
 | Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch/ |
@@ -169,9 +178,9 @@ internshipwatch/
 ├── monitor/
 │   ├── detector.py         # URL → platform → scraper; FEED_SOURCES note
 │   ├── filters.py          # keyword + location matching (pure functions)
-│   ├── scheduler.py        # collect_matching_jobs, run_check, quiet start, feeds
+│   ├── scheduler.py        # collect_matching_jobs, run_check, quiet start, feeds, CheckStatus, time limit
 │   ├── feed.py             # jobs.json: merge, open/closed sync, GitHub publish
-│   └── health.py           # /health and /metrics server
+│   └── health.py           # /health and /metrics server, stale detection, watchdog
 ├── storage/db.py           # SQLite jobs table, key + fingerprint dedupe
 ├── notifier/email.py       # owner alert + per-subscriber emails
 ├── website/                # GitHub Pages site (see above)
@@ -205,11 +214,15 @@ def fetch_community_repo(url, timeout=10, keywords=DEFAULT_KEYWORDS, location_ru
 def matches_keywords(title, keywords) -> bool          # whole word, case-insensitive
 def matches_location(location, allow, block, keep_unmatched) -> bool
 # monitor/scheduler.py
-def collect_matching_jobs(config) -> list[Job]; def run_check(config, notifier) -> list[Job]
+def collect_matching_jobs(config, status=None) -> list[Job]; def run_check(config, notifier) -> list[Job]
+class CheckStatus   # answered source groups + failed sources; .degraded if > half failed
+# scraper/base.py: FetchFailed(list) = an empty result that means "this source failed"
 # monitor/feed.py
-def update_feed(config, new_jobs, now=None, current_jobs=None)   # never raises
+def update_feed(config, new_jobs, now=None, current_jobs=None, answered_groups=None)   # never raises
 def rebuild_feed(config, jobs_with_times, current_jobs=None) -> int
-class OpenPostings   # current open postings; decides open / closed / unknown per entry
+class OpenPostings   # current open postings + answered groups; decides open / closed / unknown per entry
+# monitor/health.py
+class HealthState(stale_after_seconds=None); def start_watchdog(state, check_every_seconds=60, on_stale=None)
 # storage/db.py
 class JobDatabase: job_exists, insert_job, filter_new_jobs, count, sources, get_jobs_with_first_seen
 # notifier/email.py
@@ -235,9 +248,11 @@ true. An empty location is kept.
 - Every check passes all currently matching postings.
 - A posting is **closed**, and removed, when its source answered this check
   but no longer lists it. A source here means a whole feed, or one company's
-  board.
-- If a source returned nothing, for example because it failed to load, its
-  postings stay for up to `max_age_days` (21) after they were found.
+  board. A board that answered with no matching postings left counts as
+  answered, so its last posting is removed too.
+- If a source failed to load or timed out, its postings stay for up to
+  `max_age_days` (21) after they were found.
+- If more than half the sources failed (a degraded check), nothing is removed.
 - Open postings missing from the file are added back.
 - The file is sorted by posting date (else found date), up to 1000 entries.
 - Commit messages read `chore: update job feed (+N, -M closed)`.
@@ -253,7 +268,7 @@ locations:  {allow: [canada, remote, toronto, ...], block: [new york, ...], keep
 sources:
   simplify: true        # + simplify_url
   community: true       # + community_url
-schedule:   {interval_minutes: 20, run_on_start: true}
+schedule:   {interval_minutes: 20, run_on_start: true, check_timeout_minutes: 10}
 feed:       {enabled: true, path: website/jobs.json, max_entries: 1000, max_age_days: 21,
              github_repo: kilas-Aniso/internshipwatch, github_path: website/jobs.json, github_branch: main}
 storage:    {db_path: internshipwatch.db}
@@ -339,6 +354,13 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
    - Closed postings are removed on each check.
    - A "Last 7 days" filter was added.
    - Live QA covered every source.
+
+10. **Outage fixes (2026-12-02):**
+    - A time limit per check; unanswered sources are abandoned and count as failed.
+    - Sources report answered/failed (`FetchFailed`), so a board with no
+      matches left closes its postings, and a degraded check closes nothing.
+    - `/health` returns 503 when stuck; a watchdog exits so Fly restarts it.
+    - 512 MB and `[[restart]] policy = "always"` in `fly.toml`.
 
 ## Phase 3: hosted multi-user version (next)
 

@@ -31,7 +31,7 @@ import requests
 from monitor.filters import (
     DEFAULT_LOCATION_ALLOW, DEFAULT_LOCATION_BLOCK, matches_keywords, matches_location,
 )
-from scraper.base import USER_AGENT, Job, to_utc_iso
+from scraper.base import USER_AGENT, FetchFailed, Job, to_utc_iso
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +207,8 @@ def fetch_community_repo(
     """Download the community README and return matching open postings.
 
     Never raises: a network error, bad status or unexpected page is logged
-    and an empty list is returned, so this source can't break a check.
+    and an empty :class:`~scraper.base.FetchFailed` list is returned, so this
+    source can't break a check (and the scheduler knows it didn't answer).
     """
     try:
         response = requests.get(url, timeout=timeout, headers={"User-Agent": USER_AGENT})
@@ -215,10 +216,10 @@ def fetch_community_repo(
         text = response.text
     except Exception as exc:  # noqa: BLE001 - this source must never break a check
         logger.error("Community repo: request to %s failed: %s", url, type(exc).__name__)
-        return []
+        return FetchFailed()
     if "|" not in text:
         logger.error("Community repo: no listings table found at %s", url)
-        return []
+        return FetchFailed()
     parsed = parse_community_readme(text)
     jobs = filter_jobs(parsed, keywords, location_rules)
     logger.info("Community repo: %d open postings, %d after filters", len(parsed), len(jobs))

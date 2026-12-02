@@ -160,9 +160,14 @@ check logs how many jobs passed and how many were skipped. Run with
 
 ```yaml
 schedule:
-  interval_minutes: 20   # minutes between checks (minimum 1)
-  run_on_start: true     # also check immediately at startup
+  interval_minutes: 20        # minutes between checks (minimum 1)
+  run_on_start: true          # also check immediately at startup
+  check_timeout_minutes: 10   # time limit for one check
 ```
+
+Each check has a time limit. A board or feed that hasn't answered by then
+is abandoned and counts as failed for that check, so a hung connection
+can't block the checks after it.
 
 If `run_on_start` is `false`, the first check runs one interval after
 startup. Checks never overlap. If a check is still running when the next one
@@ -385,8 +390,8 @@ for status, logs, stopping and uninstalling.
 
 - **Docker** (any machine): `cp .env.example .env`, fill it in, then
   `docker compose up -d`. See [deploy/docker-README.md](deploy/docker-README.md).
-- **Fly.io** (always on, about $2.60/month, covered by Fly's $5 monthly
-  free usage with a card on file): see [deploy/flyio-README.md](deploy/flyio-README.md).
+- **Fly.io** (always on, 512 MB machine, roughly $4/month, largely covered by
+  Fly's $5 monthly free usage with a card on file): see [deploy/flyio-README.md](deploy/flyio-README.md).
 
 Both read the email password, sender and recipients from environment
 variables (`INTERNSHIPWATCH_EMAIL_PASSWORD`, `INTERNSHIPWATCH_EMAIL_SENDER`,
@@ -396,6 +401,10 @@ serve `GET /health` on port 9091:
 ```json
 {"status": "ok", "last_run": "2026-12-02T05:09:19+00:00", "jobs_found_last_run": 0, "checks_completed": 1}
 ```
+
+When the scheduler is running and no check has finished for three intervals
+(an hour at the default 20 minutes), `/health` answers **503** with
+`"status": "stale"`, and a watchdog makes the worker exit so Fly restarts it.
 
 ## Website
 
@@ -412,10 +421,12 @@ The site in `website/` has two pages that share a nav, a footer, a stylesheet
 
 The feed holds open postings only. On every check the worker removes a
 posting once its source stops listing it (it closed). It only does this for
-sources that actually answered on that check, so a board or feed that fails
-to load can't wipe out its postings. Those stay up for at most
-`feed.max_age_days` (21) after they were found. Open postings missing from
-the feed are added back.
+sources that actually answered on that check, including a board that
+answered with no matching postings left. A board or feed that fails to load
+or times out can't wipe out its postings; those stay up for at most
+`feed.max_age_days` (21) after they were found. If more than half the
+sources fail in one check, nothing is removed that time. Open postings
+missing from the feed are added back.
 
 Website signups get real alerts; see `deploy/subscribers-README.md`. It deploys to GitHub Pages automatically on
 every push to `main` that changes it (`.github/workflows/deploy-website.yml`).
@@ -477,14 +488,17 @@ internshipwatch/
 │   └── generic.py       # heuristic HTML fallback
 ├── monitor/
 │   ├── detector.py      # URL -> platform -> scraper
-│   └── scheduler.py     # parallel fetch, keyword filter, check loop, APScheduler
+│   ├── filters.py       # keyword + location matching
+│   ├── scheduler.py     # parallel fetch, check time limit, check loop, APScheduler
+│   ├── feed.py          # website/jobs.json: open/closed sync, GitHub publish
+│   └── health.py        # /health and /metrics, stuck-worker watchdog
 ├── storage/
 │   └── db.py            # SQLite storage, dedup key + fingerprint
 ├── notifier/
 │   └── email.py         # SMTP email alerts
 ├── api/                 # Phase 3 FastAPI backend (skeleton)
-├── deploy/              # systemd service + installer
-├── website/             # landing page (single HTML file)
+├── deploy/              # Fly, Docker, systemd, GitHub token, subscriber guides
+├── website/             # GitHub Pages site (homepage + Opportunities)
 └── tests/               # pytest suite (tests/unit/ for newer modules)
 ```
 

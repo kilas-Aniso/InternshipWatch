@@ -4,13 +4,19 @@ This module ties the pieces together: for every configured company it picks
 a scraper, fetches the listings, keeps the ones that match the configured
 keywords, stores them, and emails any jobs that have never been seen before.
 ``start_scheduler`` runs that check on a fixed interval with APScheduler.
+
+Every check has a time limit (``schedule.check_timeout_minutes``, default
+10). Sources that haven't answered by then are abandoned and count as
+failed, so one hung connection can't block every later check.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -18,7 +24,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from monitor.detector import detect_platform, get_scraper
-from monitor.feed import update_feed
+from monitor.feed import group_key, update_feed
 from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     DEFAULT_LOCATION_ALLOW,
     DEFAULT_LOCATION_BLOCK,
@@ -32,7 +38,7 @@ from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     matches_location,
 )
 from notifier.email import EmailNotifier
-from scraper.base import Job, ScraperError
+from scraper.base import FetchFailed, Job, ScraperError
 from scraper.community import DEFAULT_COMMUNITY_URL, fetch_community_repo
 from scraper.simplify import DEFAULT_SIMPLIFY_URL, fetch_simplify_jobs
 from storage.db import JobDatabase, make_fingerprint
@@ -41,6 +47,42 @@ logger = logging.getLogger(__name__)
 
 # Upper bound on concurrent career-page fetches in one check.
 MAX_FETCH_WORKERS = 8
+# Default time limit for one whole check (schedule.check_timeout_minutes).
+DEFAULT_CHECK_TIMEOUT_MINUTES = 10
+# If more than this share of sources fails, the check is "degraded": it still
+# alerts about new jobs, but removes nothing from the website feed.
+DEGRADED_FAILURE_SHARE = 0.5
+
+
+@dataclass
+class CheckStatus:
+    """Which sources answered during one check, and which failed or timed out.
+
+    ``answered`` holds feed group keys (see ``monitor.feed.group_key``): only
+    those sources may mark a website posting as closed.
+    """
+
+    answered: set[str] = field(default_factory=set)
+    failed: list[str] = field(default_factory=list)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def record(self, label: str, key: str, jobs: list[Job]) -> None:
+        """Record one source's result: a :class:`FetchFailed` list means it failed."""
+        with self._lock:
+            if isinstance(jobs, FetchFailed):
+                self.failed.append(label)
+            else:
+                self.answered.add(key)
+
+    @property
+    def attempted(self) -> int:
+        """Number of sources this check tried."""
+        return len(self.answered) + len(self.failed)
+
+    @property
+    def degraded(self) -> bool:
+        """True when more than half of the attempted sources failed."""
+        return self.attempted > 0 and len(self.failed) > self.attempted * DEGRADED_FAILURE_SHARE
 
 
 def scrape_company(
@@ -49,13 +91,14 @@ def scrape_company(
     """Fetch all job listings for one company entry from the config.
 
     Errors are logged and swallowed, so one broken career page never stops
-    the other companies from being checked.
+    the other companies from being checked. A failure returns an empty
+    :class:`FetchFailed` list, so the scheduler knows the board didn't answer.
     """
     name = company.get("name") or company.get("url", "?")
     url = company.get("url")
     if not url:
         logger.warning("Skipping company %r: no url configured", name)
-        return []
+        return FetchFailed()
     declared = company.get("platform")
     if declared and declared != detect_platform(url):
         logger.warning(
@@ -66,10 +109,10 @@ def scrape_company(
         jobs = get_scraper(name, url, timeout=timeout, keywords=keywords).get_jobs()
     except ScraperError as exc:
         logger.error("Scraping %s failed: %s", name, exc)
-        return []
+        return FetchFailed()
     except Exception:  # noqa: BLE001 - keep the loop alive no matter what
         logger.exception("Unexpected error while scraping %s", name)
-        return []
+        return FetchFailed()
     logger.info("%s: %d listings found", name, len(jobs))
     return jobs
 
@@ -89,6 +132,7 @@ def fetch_all_companies(
     timeout: int,
     max_workers: int = MAX_FETCH_WORKERS,
     keywords: list[str] | None = None,
+    deadline: float | None = None,
 ) -> list[tuple[str, list[Job]]]:
     """Scrape every company concurrently and return ``(company_name, jobs)`` pairs.
 
@@ -96,13 +140,31 @@ def fetch_all_companies(
     back in the same order as ``companies``, so alerts stay grouped in config
     order. ``scrape_company`` never raises, so one failing site cannot cancel
     the others.
+
+    ``deadline`` (a ``time.monotonic()`` value) caps the whole fetch: any
+    company still running then is abandoned, logged, and returned as an empty
+    :class:`FetchFailed` list. Its thread finishes in the background.
     """
     if not companies:
         return []
     started = time.perf_counter()
     workers = max(1, min(max_workers, len(companies)))
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch") as pool:
-        results = list(pool.map(lambda c: _fetch_one(c, timeout, keywords), companies))
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch")
+    try:
+        futures = [pool.submit(_fetch_one, c, timeout, keywords) for c in companies]
+        remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+        done, _pending = wait(futures, timeout=remaining)
+    finally:
+        # Don't wait for hung fetches; cancel any that never started.
+        pool.shutdown(wait=False, cancel_futures=True)
+    results: list[tuple[str, list[Job]]] = []
+    for company, future in zip(companies, futures):
+        name = company.get("name") or company.get("url", "?")
+        if future in done:
+            results.append(future.result())
+        else:
+            logger.error("Scraping %s abandoned: no answer before the check's time limit", name)
+            results.append((name, FetchFailed()))
     logger.debug(
         "Fetched %d companies with %d worker(s) in %.2fs",
         len(companies), workers, time.perf_counter() - started,
@@ -169,10 +231,10 @@ def fetch_simplify(
         )
     except ScraperError as exc:
         logger.error("%s", exc)
-        return []
+        return FetchFailed()
     except Exception:  # noqa: BLE001 - the feed must never break a check
         logger.exception("Unexpected error while fetching SimplifyJobs")
-        return []
+        return FetchFailed()
     return _drop_watched(jobs, watched, "SimplifyJobs")
 
 
@@ -207,7 +269,9 @@ def fetch_community(
         )
     except Exception:  # noqa: BLE001 - the feed must never break a check
         logger.exception("Unexpected error while fetching the community repo")
-        return []
+        return FetchFailed()
+    if isinstance(jobs, FetchFailed):
+        return jobs
     return _drop_watched(jobs, watched, "Community repo")
 
 
@@ -225,28 +289,66 @@ def _url_key(url: str) -> str:
     return f"{host}{parts.path.rstrip('/').lower()}?{urlencode(sorted(query))}"
 
 
-def collect_matching_jobs(config: dict[str, Any]) -> list[Job]:
+def check_timeout_seconds(config: dict[str, Any]) -> float:
+    """The time limit for one check, from ``schedule.check_timeout_minutes`` (default 10)."""
+    schedule = config.get("schedule") or {}
+    try:
+        minutes = float(schedule.get("check_timeout_minutes", DEFAULT_CHECK_TIMEOUT_MINUTES))
+    except (TypeError, ValueError):
+        minutes = DEFAULT_CHECK_TIMEOUT_MINUTES
+    return max(1.0, minutes) * 60
+
+
+def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = None) -> list[Job]:
     """Fetch every source and return the postings that pass all filters, deduplicated.
 
     This is the read-only half of a check: nothing is stored or emailed.
+    ``status`` (optional) is filled with the sources that answered and the
+    ones that failed or ran past the check's time limit.
     """
+    status = status if status is not None else CheckStatus()
     keywords = config.get("keywords") or []
     timeout = int(config.get("request_timeout", 15))
+    deadline = time.monotonic() + check_timeout_seconds(config)
 
     companies = [c for c in config.get("companies") or [] if c.get("enabled", True) is not False]
     skipped = len(config.get("companies") or []) - len(companies)
     if skipped:
         logger.debug("Skipping %d company(ies) with enabled: false", skipped)
     watched = [c.get("name") or c.get("url", "") for c in companies]
-    # The two feeds (one HTTP request each) download one after the other in a
-    # single background thread, alongside the per-company fetches.
-    def fetch_feeds() -> tuple[list[Job], list[Job]]:
-        return fetch_simplify(config, watched, timeout), fetch_community(config, watched, timeout)
+    sources = config.get("sources") or {}
+    # The two feeds (one HTTP request each) download in background threads,
+    # alongside the per-company fetches.
+    feed_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="feeds")
+    try:
+        simplify_future = feed_pool.submit(fetch_simplify, config, watched, timeout)
+        community_future = feed_pool.submit(fetch_community, config, watched, timeout)
+        results = fetch_all_companies(companies, timeout, keywords=keywords, deadline=deadline)
+        remaining = max(0.0, deadline - time.monotonic())
+        wait([simplify_future, community_future], timeout=remaining)
+    finally:
+        feed_pool.shutdown(wait=False, cancel_futures=True)
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="feeds") as feed_pool:
-        feeds_future = feed_pool.submit(fetch_feeds)
-        results = fetch_all_companies(companies, timeout, keywords=keywords)
-        simplify_jobs, community_jobs = feeds_future.result()
+    def feed_result(future: Any, label: str) -> list[Job]:
+        """The feed's jobs, or FetchFailed if it hasn't answered by the deadline."""
+        if future.done() and not future.cancelled():
+            return future.result()
+        logger.error("%s abandoned: no answer before the check's time limit", label)
+        return FetchFailed()
+
+    simplify_jobs = feed_result(simplify_future, "SimplifyJobs")
+    community_jobs = feed_result(community_future, "Community repo")
+
+    for company, (name, jobs) in zip(companies, results):
+        status.record(name, group_key(detect_platform(company.get("url", "")), name), jobs)
+    if sources.get("simplify"):
+        status.record("SimplifyJobs", "simplify", simplify_jobs)
+    if sources.get("community"):
+        status.record("Community repo", "community", community_jobs)
+    if status.failed:
+        logger.warning("%d of %d source(s) failed this check: %s",
+                       len(status.failed), status.attempted, ", ".join(status.failed))
+
     if simplify_jobs:
         results.append(("SimplifyJobs", simplify_jobs))
     if community_jobs:
@@ -302,8 +404,15 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
         in the database yet.
     """
     db_path = config["storage"]["db_path"]
-    unique = collect_matching_jobs(config)
+    status = CheckStatus()
+    unique = collect_matching_jobs(config, status)
     matching_count = len(unique)
+    # Only sources that answered may close website postings; if most sources
+    # failed (network trouble), close nothing at all this time.
+    answered = set() if status.degraded else status.answered
+    if status.degraded:
+        logger.warning("Degraded check (%d of %d sources failed): no postings are removed "
+                       "from the website feed this time", len(status.failed), status.attempted)
 
     # A fresh connection per use: APScheduler executes jobs in worker
     # threads, and sqlite3 connections cannot be shared across threads.
@@ -327,12 +436,13 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     if quiet:
         # Jobs still to be emailed join the website only once they're delivered.
         pending = set(new_jobs)
-        update_feed(config, quiet, current_jobs=[j for j in unique if j not in pending])
+        update_feed(config, quiet, current_jobs=[j for j in unique if j not in pending],
+                    answered_groups=answered)
 
     logger.info("Check complete: %d matching, %d new", matching_count, len(new_jobs))
     if not new_jobs:
         # Still let the feed pick up posting dates for entries that lack one.
-        update_feed(config, [], current_jobs=unique)
+        update_feed(config, [], current_jobs=unique, answered_groups=answered)
         return []
     for job in new_jobs:
         logger.info("NEW: %s | %s | %s", job.company, job.title, job.url)
@@ -357,7 +467,7 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
         db.filter_new_jobs(new_jobs)
 
     # Public feed for the website (website/jobs.json); never raises.
-    update_feed(config, new_jobs, current_jobs=unique)
+    update_feed(config, new_jobs, current_jobs=unique, answered_groups=answered)
     return new_jobs
 
 

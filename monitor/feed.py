@@ -1,15 +1,21 @@
-"""Public job feed: ``website/jobs.json``, shown on the landing page.
+"""Public job feed: ``website/jobs.json``, read by the website.
 
-After each check that finds (and delivers) new jobs, the scheduler calls
-:func:`update_feed`, which:
+After every check the scheduler calls :func:`update_feed`, which keeps the
+feed equal to the set of **open** postings:
 
-1. Prepends the new jobs to the local feed file, drops entries older than
-   ``max_age_days`` (21), keeps at most ``max_entries`` (500, newest first)
-   and writes it atomically (temp file + rename).
-2. If a ``GITHUB_TOKEN`` is set and ``feed.github_repo`` is configured,
-   publishes the same update to ``website/jobs.json`` on GitHub through the
-   GitHub contents API. That push triggers the "Deploy website" workflow,
-   so GitHub Pages serves the new jobs within a minute or two.
+1. Newly delivered jobs are added; open postings missing from the file are
+   added back; missing posting dates are filled in.
+2. A posting is removed as *closed* when its source answered this check but
+   no longer lists it. A source is a whole feed (SimplifyJobs, community
+   repo) or one company's board. Sources that failed or timed out can't close
+   anything: their postings stay for up to ``max_age_days`` (21) after they
+   were found.
+3. The file is sorted newest posting first, capped at ``max_entries`` (1000)
+   and written atomically (temp file + rename).
+4. If a ``GITHUB_TOKEN`` is set and ``feed.github_repo`` is configured, the
+   same update is committed to ``website/jobs.json`` on GitHub through the
+   contents API. That push triggers the "Deploy website" workflow, so GitHub
+   Pages serves it within a minute or two.
 
 The API is used instead of ``git commit && git push`` because the worker
 image has no git checkout (and no git), and committing from a developer's
@@ -74,7 +80,7 @@ def _entry_key(entry: dict[str, Any]) -> str:
 FEED_SOURCES = ("simplify", "community")
 
 
-def _group_key(source: Any, company: Any) -> str:
+def group_key(source: Any, company: Any) -> str:
     """Unit that is fetched together: a whole feed source, or one company's board."""
     source = str(source or "").strip().lower()
     if source in FEED_SOURCES:
@@ -82,31 +88,42 @@ def _group_key(source: Any, company: Any) -> str:
     return f"{source}|{str(company or '').strip().lower()}"
 
 
+_group_key = group_key   # backwards-compatible alias
+
+
 class OpenPostings:
     """The postings that are open right now, from this check's fetch.
 
-    ``groups`` are the sources (a feed, or one company's board) that returned
-    at least one posting. Only those can say a posting closed: if a board or
-    feed failed to load, its entries aren't treated as closed.
+    ``groups`` are the sources (a feed, or one company's board, see
+    :func:`group_key`) that answered this check. Only those can say a posting
+    closed: if a board or feed failed to load, its entries aren't treated as
+    closed.
+
+    ``answered_groups`` comes from the scheduler, which knows which fetches
+    succeeded, including boards that answered with no matching postings (so
+    their last posting can close). Without it, the groups are inferred from
+    ``jobs``: any source that returned at least one posting.
     """
 
-    def __init__(self, jobs: Iterable[Job], found_at: str) -> None:
+    def __init__(self, jobs: Iterable[Job], found_at: str,
+                 answered_groups: Iterable[str] | None = None) -> None:
         """Index ``jobs`` by entry key; ``found_at`` stamps any that get added."""
         self.entries: dict[str, dict[str, str]] = {}
-        self.groups: set[str] = set()
+        inferred: set[str] = set()
         for job in jobs:
             entry = job_to_entry(job, found_at)
             self.entries.setdefault(_entry_key(entry), entry)
-            self.groups.add(_group_key(job.source, job.company))
+            inferred.add(group_key(job.source, job.company))
+        self.groups: set[str] = inferred if answered_groups is None else set(answered_groups)
 
     def __bool__(self) -> bool:
-        """True if anything was fetched."""
-        return bool(self.entries)
+        """True if anything was fetched or any source answered."""
+        return bool(self.entries or self.groups)
 
     def is_closed(self, entry: dict[str, Any]) -> bool:
         """Its source answered this check and no longer lists it."""
         return (_entry_key(entry) not in self.entries
-                and _group_key(entry.get("source"), entry.get("company")) in self.groups)
+                and group_key(entry.get("source"), entry.get("company")) in self.groups)
 
     def is_open(self, entry: dict[str, Any]) -> bool:
         """Its source lists it right now."""
@@ -394,15 +411,21 @@ def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]],
 
 
 def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = None,
-                current_jobs: Iterable[Job] | None = None) -> None:
+                current_jobs: Iterable[Job] | None = None,
+                answered_groups: Iterable[str] | None = None) -> None:
     """Add ``new_jobs`` to the feed (local file and, if configured, GitHub).
 
     ``current_jobs`` are all postings that matched this check (the open
     postings). They keep the feed in step with reality: entries whose source
     no longer lists them are removed as closed, open ones missing from the
     feed are added, and missing posting dates are filled in. With no new
-    jobs, the feed is only touched if one of those changes something. Does nothing when
-    ``feed.enabled`` is false. Never raises: failures are logged as warnings.
+    jobs, the feed is only touched if one of those changes something.
+
+    ``answered_groups`` (from the scheduler) are the sources that answered
+    this check; only they can close postings. Pass an empty set to close
+    nothing (e.g. when most sources failed). ``None`` infers them from
+    ``current_jobs``. Does nothing when ``feed.enabled`` is false. Never
+    raises: failures are logged as warnings.
     """
     feed_cfg = config.get("feed") or {}
     if not feed_cfg.get("enabled", False):
@@ -411,7 +434,8 @@ def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = N
     entries = [job_to_entry(job, found_at) for job in new_jobs]
     current = list(current_jobs or [])
     lookup = posted_lookup_from(current)
-    open_postings = OpenPostings(current, found_at) if current else None
+    open_postings = (OpenPostings(current, found_at, answered_groups)
+                     if current or answered_groups else None)
     if not entries and not open_postings:
         return
     _write_and_publish(feed_cfg, entries, lookup, force_publish=False, label="updated",
