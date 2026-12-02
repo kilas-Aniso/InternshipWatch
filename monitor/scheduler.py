@@ -13,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any, Callable, Iterable
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
@@ -32,6 +33,7 @@ from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
 )
 from notifier.email import EmailNotifier
 from scraper.base import Job, ScraperError
+from scraper.community import DEFAULT_COMMUNITY_URL, fetch_community_repo
 from scraper.simplify import DEFAULT_SIMPLIFY_URL, fetch_simplify_jobs
 from storage.db import JobDatabase, make_fingerprint
 
@@ -171,14 +173,56 @@ def fetch_simplify(
     except Exception:  # noqa: BLE001 - the feed must never break a check
         logger.exception("Unexpected error while fetching SimplifyJobs")
         return []
+    return _drop_watched(jobs, watched, "SimplifyJobs")
+
+
+def _drop_watched(jobs: list[Job], watched: Iterable[str], label: str) -> list[Job]:
+    """Drop postings from companies whose own board is already checked directly."""
     watched_keys = {_name_key(n) for n in watched}
     kept = [j for j in jobs if _name_key(j.company) not in watched_keys]
     if len(kept) != len(jobs):
-        logger.info(
-            "SimplifyJobs: dropped %d posting(s) from companies already watched directly",
-            len(jobs) - len(kept),
-        )
+        logger.info("%s: dropped %d posting(s) from companies already watched directly",
+                    label, len(jobs) - len(kept))
     return kept
+
+
+def fetch_community(
+    config: dict[str, Any], watched: Iterable[str], timeout: int
+) -> list[Job]:
+    """Fetch the Canadian Tech Internships community repo if ``sources.community`` is on.
+
+    Same rules as SimplifyJobs: config keywords and location rules apply, and
+    companies watched directly are skipped. Never raises.
+    """
+    sources = config.get("sources") or {}
+    if not sources.get("community"):
+        return []
+    url = sources.get("community_url") or DEFAULT_COMMUNITY_URL
+    try:
+        jobs = fetch_community_repo(
+            url,
+            timeout=min(timeout, 10),
+            keywords=config.get("keywords") or None,
+            location_rules=config.get("locations"),
+        )
+    except Exception:  # noqa: BLE001 - the feed must never break a check
+        logger.exception("Unexpected error while fetching the community repo")
+        return []
+    return _drop_watched(jobs, watched, "Community repo")
+
+
+def _url_key(url: str) -> str:
+    """Normalise an apply URL for cross-source comparison.
+
+    Ignores scheme, "www.", case, a trailing slash, the fragment, and tracking
+    parameters (utm_*, ref, source) that feeds append. Other query parameters
+    are kept, since some boards put the job id there (``?gh_jid=123``).
+    """
+    parts = urlsplit(url.strip())
+    host = parts.netloc.lower().removeprefix("www.")
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if not (k.lower().startswith("utm_") or k.lower() in ("ref", "source", "src"))]
+    return f"{host}{parts.path.rstrip('/').lower()}?{urlencode(sorted(query))}"
 
 
 def collect_matching_jobs(config: dict[str, Any]) -> list[Job]:
@@ -194,13 +238,26 @@ def collect_matching_jobs(config: dict[str, Any]) -> list[Job]:
     if skipped:
         logger.debug("Skipping %d company(ies) with enabled: false", skipped)
     watched = [c.get("name") or c.get("url", "") for c in companies]
-    # The SimplifyJobs feed downloads alongside the per-company fetches.
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="simplify") as feed_pool:
-        simplify_future = feed_pool.submit(fetch_simplify, config, watched, timeout)
+    # The two feeds (one HTTP request each) download one after the other in a
+    # single background thread, alongside the per-company fetches.
+    def fetch_feeds() -> tuple[list[Job], list[Job]]:
+        return fetch_simplify(config, watched, timeout), fetch_community(config, watched, timeout)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="feeds") as feed_pool:
+        feeds_future = feed_pool.submit(fetch_feeds)
         results = fetch_all_companies(companies, timeout, keywords=keywords)
-        simplify_jobs = simplify_future.result()
+        simplify_jobs, community_jobs = feeds_future.result()
     if simplify_jobs:
         results.append(("SimplifyJobs", simplify_jobs))
+    if community_jobs:
+        # The same posting often appears in SimplifyJobs or on a watched board
+        # under a different title; the apply URL is the reliable match.
+        seen_urls = {_url_key(j.url) for _name, jobs in results for j in jobs}
+        fresh = [j for j in community_jobs if _url_key(j.url) not in seen_urls]
+        if len(fresh) != len(community_jobs):
+            logger.info("Community repo: %d posting(s) already listed by another source",
+                        len(community_jobs) - len(fresh))
+        results.append(("Community repo", fresh))
 
     # Keyword matching and all database work happen here, after every
     # worker has finished: worker threads only do HTTP and never touch SQLite.
@@ -252,6 +309,23 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     # threads, and sqlite3 connections cannot be shared across threads.
     with JobDatabase(db_path) as db:
         new_jobs = [j for j in unique if not db.job_exists(j)]
+        # Quiet start: when a source is seen for the first time in a database
+        # that already has jobs (e.g. a feed was just switched on), its current
+        # postings are a backlog, not news. Record them and add them to the
+        # website feed, but don't email them; later additions alert as usual.
+        quiet: list[Job] = []
+        if new_jobs and db.count() > 0:
+            new_sources = {j.source for j in new_jobs} - db.sources()
+            quiet = [j for j in new_jobs if j.source in new_sources]
+            if quiet:
+                db.filter_new_jobs(quiet)
+                logger.info(
+                    "Quiet start: recorded %d existing posting(s) from new source(s) %s without alerting",
+                    len(quiet), ", ".join(sorted(new_sources)),
+                )
+                new_jobs = [j for j in new_jobs if j.source not in new_sources]
+    if quiet:
+        update_feed(config, quiet, current_jobs=unique)
 
     logger.info("Check complete: %d matching, %d new", matching_count, len(new_jobs))
     if not new_jobs:

@@ -133,3 +133,10 @@
 [x] QA: empty-state preview hidden, row counts, all 15 filter combinations, mobile 375px, signup (mocked) — QA — Done
 [ ] Deploy the worker with subscriber alerts (flyctl deploy --ha=false) — User — Status
 [ ] Add signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
+[x] scraper/community.py: Canadian Tech Internships 2027 repo (badge links, ↳ rows, closed/issue links skipped, Date Posted) — Backend Engineer — Done
+[x] Scheduler: community feed each check; skip companies watched directly and postings another source already lists (same apply URL) — Backend Engineer — Done
+[x] Quiet start: a newly enabled source's existing postings are recorded and published, not emailed — Backend Engineer — Done
+[x] Location filter: Canadian province codes count as Canada (Markham, ON; Kanata, ON; Longueuil, QC; ...) — Backend Engineer — Done
+[x] Opportunities: "Community" source filter; footer credits the community repo — Frontend — Done
+[x] tests/test_community_scraper.py (61 tests); live --once run: 160 community jobs alongside SimplifyJobs/Greenhouse/Ashby — QA Engineer — Done
+[ ] Deploy the worker so the community source goes live (flyctl deploy --ha=false) — User — Status

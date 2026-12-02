@@ -88,6 +88,8 @@ nav { display: flex; align-items: center; gap: 12px; height: var(--nav-h); }
 .pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .pill .count { opacity: .75; font-weight: 500; margin-left: 4px; }
 .page-note { color: var(--dim); font-size: 13px; margin: 16px 0 64px; }
+.page-note a { color: var(--muted); }
+.page-note a:hover { color: var(--lavender); }
 .empty { padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); }
 
 /* ---------- Job table (both pages) ---------- */

@@ -314,6 +314,38 @@ sources:
 For new-grad roles, point `simplify_url` at
 `SimplifyJobs/New-Grad-Positions/dev/README.md`.
 
+### Canadian Tech Internships community repo (`sources.community`)
+
+A community-maintained Markdown table of Canadian internships
+([negarprh/Canadian-Tech-Internships-2027](https://github.com/negarprh/Canadian-Tech-Internships-2027)),
+fetched once per check by `scraper/community.py`. The scraper:
+
+- skips closed rows and rows that link to GitHub issues;
+- reads the "Date Posted" column as `posted_at`;
+- applies the same keyword and location filters as every other source.
+
+The scheduler adds two more rules on top:
+
+- Postings from companies you watch directly are skipped.
+- So is any posting whose apply URL another source already listed. This
+  check ignores tracking parameters, and catches the same job under a
+  different title.
+
+```yaml
+sources:
+  community: true
+  community_url: "https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md"
+```
+
+**Quiet start:** the first time a source produces jobs in a database that
+already has other jobs, those postings are recorded and added to the website
+without being emailed. This avoids a single 100+ job alert when you switch a
+feed on. Anything that source adds later is emailed as usual.
+
+**Location filter:** besides the `allow` terms, a Canadian province code after
+a place counts as Canada ("Markham, ON", "Longueuil, QC"). The codes are
+matched case-sensitively, so an "on" inside ordinary text doesn't count.
+
 ### Generic fallback (everything else)
 
 The generic scraper downloads the page once and collects `<a>` links that
@@ -392,8 +424,8 @@ internship **posted** in the last 3 weeks in a table, newest first, filterable
 by location and source.
 
 Each entry has `posted_at`, the date the company published it: Greenhouse
-`first_published`, Lever `createdAt`, Ashby `publishedAt`, or the SimplifyJobs
-"Age" column (to the day). Workday and generic pages don't provide one. For
+`first_published`, Lever `createdAt`, Ashby `publishedAt`, the SimplifyJobs
+"Age" column (to the day), or the community repo's "Date Posted". Workday and generic pages don't provide one. For
 those, the page shows the date InternshipWatch found the job, marked with `*`.
 Entries that are missing a date get one filled in automatically on the next
 check. The worker keeps everything *found* in the last 21 days in the file,
@@ -434,6 +466,7 @@ internshipwatch/
 │   ├── ashby.py         # Ashby posting API
 │   ├── workday.py       # Workday via headless browser (Playwright)
 │   ├── simplify.py      # SimplifyJobs GitHub feed
+│   ├── community.py     # Canadian Tech Internships 2027 community repo
 │   └── generic.py       # heuristic HTML fallback
 ├── monitor/
 │   ├── detector.py      # URL -> platform -> scraper
