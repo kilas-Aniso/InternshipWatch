@@ -46,7 +46,7 @@ def test_entry_has_exactly_the_public_fields():
     """Entries carry title, company, location, url, source, found_at."""
     assert job_to_entry(_job(1), NOW) == {
         "title": "SWE Intern 1", "company": "Stripe", "location": "Toronto, ON",
-        "url": "https://x/1", "source": "greenhouse", "found_at": NOW,
+        "url": "https://x/1", "source": "greenhouse", "posted_at": "", "found_at": NOW,
     }
 
 
@@ -363,6 +363,7 @@ def test_rebuild_feed_from_database(tmp_path, monkeypatch):
         f"feed:\n  enabled: true\n  path: {feed_path}\n  github_repo: o/r\n"
     )
     monkeypatch.setattr(feed.requests, "get", lambda *a, **k: pytest.fail("no token, no GitHub call"))
+    monkeypatch.setattr(main, "collect_matching_jobs", lambda config: [])   # no live fetch in tests
     assert main.main(["--config", str(cfg), "--rebuild-feed"]) == 0
     entries = load_feed(feed_path)
     assert [e["url"] for e in entries] == ["https://x/2"]
@@ -395,3 +396,75 @@ def test_rebuild_disabled_feed_does_nothing(tmp_path):
     from monitor.feed import rebuild_feed
     assert rebuild_feed({"feed": {"enabled": False, "path": str(tmp_path / "j.json")}}, [(_job(1), NOW)]) == 0
     assert not (tmp_path / "j.json").exists()
+
+
+# --- posting dates ----------------------------------------------------------------------
+
+
+def _posted(n, days_ago, found=None):
+    """A job posted ``days_ago`` days ago."""
+    j = _job(n)
+    return Job(j.job_id, j.title, j.company, j.location, j.url, j.source,
+               posted_at=_iso(NOW_DT - timedelta(days=days_ago)))
+
+
+def test_entry_carries_posted_at():
+    """posted_at from the scraper goes into the entry."""
+    assert job_to_entry(_posted(1, 3), NOW)["posted_at"] == _iso(NOW_DT - timedelta(days=3))
+
+
+def test_order_follows_posted_date_but_window_uses_found_date():
+    """Sorted by posting date; a job posted 30 days ago but found today stays in the file
+    (the website hides it), while one found 25 days ago is pruned."""
+    entries = [job_to_entry(_posted(1, 30), NOW), job_to_entry(_posted(2, 5), NOW), job_to_entry(_posted(3, 1), NOW),
+               job_to_entry(_posted(4, 1), _iso(NOW_DT - timedelta(days=25)))]
+    merged = merge_feed([], entries, max_age_days=21, now=NOW_DT)
+    assert [e["url"] for e in merged] == ["https://x/3", "https://x/2", "https://x/1"]
+
+
+def test_found_date_orders_entries_without_posted_date():
+    """Without posted_at the found date is used for ordering (e.g. Workday, generic)."""
+    merged = merge_feed([], [_entry(1, _iso(NOW_DT - timedelta(days=3))), _entry(2, NOW)], now=NOW_DT)
+    assert [e["url"] for e in merged] == ["https://x/2", "https://x/1"]
+
+
+def test_lookup_backfills_missing_posted_dates():
+    """Existing entries without posted_at get it from the lookup; known ones are kept."""
+    old = [{k: v for k, v in _entry(1).items() if k != "posted_at"}, {**_entry(2), "posted_at": "2026-01-01T00:00:00Z"}]
+    merged = merge_feed(old, [], posted_lookup={"https://x/1": YESTERDAY, "https://x/2": NOW})
+    assert {e["url"]: e["posted_at"] for e in merged} == {"https://x/1": YESTERDAY, "https://x/2": "2026-01-01T00:00:00Z"}
+
+
+def test_update_without_new_jobs_fills_dates_once(tmp_path, github, monkeypatch):
+    """A check with no new jobs publishes only when it fills in posting dates, and only once."""
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [{k: v for k, v in _entry(1).items() if k != "posted_at"}])
+    github["remote"] = [{k: v for k, v in _entry(1).items() if k != "posted_at"}]
+    cfg = {"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}
+    update_feed(cfg, [], current_jobs=[_posted(1, 2)])
+    assert load_feed(path)[0]["posted_at"] == _iso(NOW_DT - timedelta(days=2))
+    (put,) = github["puts"]
+    assert _decoded(put)[0]["posted_at"] == _iso(NOW_DT - timedelta(days=2))
+    assert put["message"] == "chore: update job feed (posting dates)"
+    github["remote"] = _decoded(put)
+    update_feed(cfg, [], current_jobs=[_posted(1, 2)])          # nothing new to fill
+    assert len(github["puts"]) == 1
+
+
+def test_update_without_new_jobs_or_dates_does_nothing(tmp_path, monkeypatch):
+    """No new jobs and nothing to fill: the file isn't rewritten, GitHub isn't called."""
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setattr(feed.requests, "get", lambda *a, **k: pytest.fail("no GitHub call expected"))
+    path = tmp_path / "jobs.json"
+    write_feed_atomic(path, [_entry(1)])
+    before = path.stat().st_mtime_ns
+    update_feed({"feed": {"enabled": True, "path": str(path), "github_repo": "o/r"}}, [], current_jobs=[_job(5)])
+    assert path.stat().st_mtime_ns == before
+
+
+def test_publish_no_commit_when_only_field_order_differs(github):
+    """An older remote file without posted_at keys isn't rewritten just to add empty keys."""
+    github["remote"] = [{k: v for k, v in _entry(1).items() if k != "posted_at"}]
+    assert publish_to_github([], "o/r", "tok") is True
+    assert github["puts"] == []

@@ -288,6 +288,8 @@ header { background: rgba(8, 11, 26, 0.92); }
 .c-src, .c-date { white-space: nowrap; }
 .c-date { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .opp-note { color: var(--dim); font-size: 13px; margin-top: 20px; }
+.c-date.is-found { color: var(--dim); }
+.c-date.is-found time { cursor: help; }
 @media (max-width: 760px) {
   .opp-table, .opp-table tbody, .opp-table tr, .opp-table td { display: block; }
   .opp-table thead { display: none; }

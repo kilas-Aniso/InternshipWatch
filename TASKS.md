@@ -122,3 +122,7 @@
 [x] Feed window raised to 21 days to match the Opportunities page — Backend Engineer — Done
 [x] python main.py --rebuild-feed: backfill jobs.json from jobs already in the database — Backend Engineer — Done
 [x] Deploy and run the backfill on Fly (the first 101 jobs were emailed before the feed existed) — User — Done (101 jobs published; token needed Contents: Read and write)
+[x] Record real posting dates (posted_at): Greenhouse first_published, Lever createdAt, Ashby publishedAt, SimplifyJobs Age — Backend Engineer — Done
+[x] Opportunities: "Date Posted" column; filter (3 weeks) and sort by posting date, found date (*) as fallback — Main Engineer — Done
+[x] Worker fills in posting dates for existing feed entries on its next check (one commit) — Backend Engineer — Done
+[ ] Deploy the worker so it records posting dates (flyctl deploy --ha=false) — User — Status

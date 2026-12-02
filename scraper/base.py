@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
 
 import requests
 
@@ -19,7 +21,36 @@ class Job:
     company: str
     location: str  # "" if unknown
     url: str  # absolute link to the posting
-    source: str  # "greenhouse" | "lever" | "generic"
+    source: str  # "greenhouse" | "lever" | "ashby" | "workday" | "simplify" | "generic"
+    # When the company published the posting (ISO 8601 UTC, "...Z"), if the
+    # source says. Not part of equality/hashing: it doesn't identify a job.
+    posted_at: str | None = field(default=None, compare=False)
+
+
+def to_utc_iso(value: Any) -> str | None:
+    """Normalise a source's timestamp to ``YYYY-MM-DDTHH:MM:SSZ`` (UTC), or None.
+
+    Accepts ISO 8601 strings (any offset, ``Z`` allowed; naive means UTC),
+    Unix epoch seconds or milliseconds, and ``datetime`` objects. Anything
+    unparsable gives None rather than raising.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, (int, float)):
+            seconds = value / 1000 if value > 1e11 else value   # Lever uses milliseconds
+            parsed = datetime.fromtimestamp(seconds, tz=timezone.utc)
+        elif isinstance(value, str) and value.strip():
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        else:
+            return None
+    except (ValueError, OverflowError, OSError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 class ScraperError(Exception):

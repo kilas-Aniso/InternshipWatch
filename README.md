@@ -382,7 +382,17 @@ jobs found in the last 21 days (at most 500, newest first) to a feed file (`feed
 `website/jobs.json`). If `GITHUB_TOKEN` is set, it also commits the update to
 `website/jobs.json` on GitHub through the API, which redeploys the site. The
 Opportunities page (`opportunities.html`) loads `./jobs.json` and lists every
-posting from the last 3 weeks in a table, filterable by location and source. To set up the
+internship **posted** in the last 3 weeks in a table, newest first, filterable
+by location and source.
+
+Each entry has `posted_at`, the date the company published it: Greenhouse
+`first_published`, Lever `createdAt`, Ashby `publishedAt`, or the SimplifyJobs
+"Age" column (to the day). Workday and generic pages don't provide one. For
+those, the page shows the date InternshipWatch found the job, marked with `*`.
+Entries that are missing a date get one filled in automatically on the next
+check. The worker keeps everything *found* in the last 21 days in the file,
+and the page applies the "posted in the last 3 weeks" filter on top. To change
+that window, edit `MAX_AGE_MS` in `opportunities.html`. To set up the
 token, see [deploy/github-token-README.md](deploy/github-token-README.md).
 
 ## Running tests

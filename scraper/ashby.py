@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
-from scraper.base import BaseScraper, Job, ScraperError
+from scraper.base import BaseScraper, Job, ScraperError, to_utc_iso
 
 API_URL = "https://api.ashbyhq.com/posting-api/job-board/{org}"
 
@@ -64,6 +64,7 @@ class AshbyScraper(BaseScraper):
                     location=location.strip() if isinstance(location, str) else "",
                     url=link,
                     source=self.source,
+                    posted_at=to_utc_iso(item.get("publishedAt")),
                 )
             )
         return jobs

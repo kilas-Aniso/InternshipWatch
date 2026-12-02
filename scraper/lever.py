@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
-from scraper.base import BaseScraper, Job, ScraperError
+from scraper.base import BaseScraper, Job, ScraperError, to_utc_iso
 
 API_URL = "https://{api_host}/v0/postings/{slug}?mode=json"
 
@@ -58,6 +58,7 @@ class LeverScraper(BaseScraper):
                     location=location.strip() if isinstance(location, str) else "",
                     url=link,
                     source=self.source,
+                    posted_at=to_utc_iso(item.get("createdAt")),   # epoch milliseconds
                 )
             )
         return jobs

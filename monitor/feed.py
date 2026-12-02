@@ -44,7 +44,7 @@ DEFAULT_BRANCH = "main"
 COMMIT_MESSAGE = "chore: update job feed"
 API_TIMEOUT_S = 30
 GITHUB_API = "https://api.github.com"
-FIELDS = ("title", "company", "location", "url", "source", "found_at")
+FIELDS = ("title", "company", "location", "url", "source", "posted_at", "found_at")
 
 
 def utc_now_iso() -> str:
@@ -60,6 +60,7 @@ def job_to_entry(job: Job, found_at: str) -> dict[str, str]:
         "location": job.location or "",
         "url": job.url,
         "source": job.source,
+        "posted_at": job.posted_at or "",   # when the company posted it ("" if the source doesn't say)
         "found_at": found_at,
     }
 
@@ -82,35 +83,56 @@ def parse_found_at(value: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def effective_date(entry: dict[str, Any]) -> datetime | None:
+    """The date an entry is filtered and sorted by: ``posted_at``, else ``found_at``."""
+    return parse_found_at(entry.get("posted_at")) or parse_found_at(entry.get("found_at"))
+
+
 def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[str, Any]],
                max_entries: int = DEFAULT_MAX_ENTRIES,
                max_age_days: float | None = None,
-               now: datetime | None = None) -> list[dict[str, Any]]:
-    """Return new entries (newest first) followed by existing ones, pruned.
+               now: datetime | None = None,
+               posted_lookup: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Combine new and existing entries into the feed, newest posting first.
 
-    Steps: prepend ``new_entries``; drop duplicates (an existing entry with
-    the same URL as a new one is dropped, so a re-found posting moves to the
-    top); if ``max_age_days`` is set, drop entries found longer ago than that
-    (or with an unreadable ``found_at``); finally keep at most ``max_entries``.
+    Steps:
+
+    1. New entries first, then existing ones; duplicates (same URL) keep the
+       first occurrence, so a re-found posting replaces its old entry.
+    2. Entries without a ``posted_at`` get one from ``posted_lookup``
+       (URL -> posted_at) when available; this backfills older entries.
+    3. If ``max_age_days`` is set, drop entries *found* longer ago than that
+       (or with an unreadable ``found_at``). The found date, not the posting
+       date, so the file keeps everything seen recently; the website applies
+       its own "posted in the last N days" filter on top.
+    4. Sort by posting date (else found date), newest first; ties keep order.
+    5. Keep at most ``max_entries``.
+
     Malformed existing entries (not objects) are discarded.
     """
     cutoff = None
     if max_age_days is not None:
         cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=float(max_age_days))
+    lookup = posted_lookup or {}
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
     for entry in [*new_entries, *existing]:
         if not isinstance(entry, dict):
             continue
-        if cutoff is not None:
-            found = parse_found_at(entry.get("found_at"))
-            if found is None or found < cutoff:
-                continue
         key = _entry_key(entry)
         if key in seen:
             continue
         seen.add(key)
-        merged.append({field: entry.get(field, "") for field in FIELDS})
+        clean = {field: entry.get(field) or "" for field in FIELDS}
+        if not clean["posted_at"] and clean["url"] in lookup:
+            clean["posted_at"] = lookup[clean["url"]]
+        if cutoff is not None:
+            found = parse_found_at(clean["found_at"])
+            if found is None or found < cutoff:
+                continue
+        merged.append(clean)
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    merged.sort(key=lambda e: effective_date(e) or oldest, reverse=True)
     return merged[:max(0, int(max_entries))]
 
 
@@ -153,17 +175,35 @@ def write_feed_atomic(path: str | Path, entries: list[dict[str, Any]]) -> None:
         raise
 
 
+def normalise_feed(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Entries with exactly :data:`FIELDS` (missing ones as ""), for comparisons."""
+    return [{field: e.get(field) or "" for field in FIELDS} for e in entries if isinstance(e, dict)]
+
+
+def posted_lookup_from(jobs: Iterable[Job] | None) -> dict[str, str]:
+    """Map posting URL -> posted_at for jobs whose source gives a posting date."""
+    return {job.url: job.posted_at for job in (jobs or []) if job.posted_at}
+
+
+def _feed_settings(feed_cfg: dict[str, Any]) -> tuple[int, Any]:
+    """``(max_entries, max_age_days)`` from the feed config, with defaults."""
+    return (int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES)),
+            feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS))
+
+
 def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                       path: str = DEFAULT_REPO_PATH, branch: str = DEFAULT_BRANCH,
                       max_entries: int = DEFAULT_MAX_ENTRIES,
                       max_age_days: float | None = DEFAULT_MAX_AGE_DAYS,
+                      posted_lookup: dict[str, str] | None = None,
                       timeout: float = API_TIMEOUT_S, attempts: int = 2) -> bool:
     """Merge ``new_entries`` into the feed file on GitHub and commit it.
 
     The current file on GitHub is the base, so the published feed stays
-    correct even if the worker's local copy was lost. A conflict (someone
-    else committed the file in between) is retried once with a fresh read.
-    Returns True if a commit was made (or nothing needed changing).
+    correct even if the worker's local copy was lost. ``posted_lookup`` fills
+    in missing posting dates. No commit is made when nothing changes. A
+    conflict (someone else committed the file in between) is retried once
+    with a fresh read. Returns True if a commit was made or none was needed.
     """
     url = f"{GITHUB_API}/repos/{repo}/contents/{path}"
     headers = {
@@ -183,14 +223,15 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
                 sha = body.get("sha")
                 current = parse_feed(base64.b64decode(body.get("content", "")).decode("utf-8"))
 
-            merged = merge_feed(current, new_entries, max_entries, max_age_days)
-            merged.sort(key=lambda e: str(e.get("found_at", "")), reverse=True)
-            if merged == current:
+            merged = merge_feed(current, new_entries, max_entries, max_age_days,
+                                posted_lookup=posted_lookup)
+            if merged == normalise_feed(current):
                 logger.debug("Job feed on GitHub already up to date")
                 return True
 
+            message = f"{COMMIT_MESSAGE} (+{len(new_entries)})" if new_entries else f"{COMMIT_MESSAGE} (posting dates)"
             payload: dict[str, Any] = {
-                "message": f"{COMMIT_MESSAGE} (+{len(new_entries)})",
+                "message": message,
                 "content": base64.b64encode(serialize_feed(merged).encode("utf-8")).decode("ascii"),
                 "branch": branch,
             }
@@ -214,14 +255,57 @@ def publish_to_github(new_entries: list[dict[str, Any]], repo: str, token: str,
     return False
 
 
-def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]]) -> int:
+def _write_and_publish(feed_cfg: dict[str, Any], entries: list[dict[str, Any]],
+                       lookup: dict[str, str], *, force_publish: bool, label: str) -> None:
+    """Merge ``entries`` into the local file and GitHub. Never raises.
+
+    The local file is rewritten only if its content changes. GitHub is
+    contacted when there are new entries, when the local file changed
+    (e.g. posting dates were filled in), or when ``force_publish`` is set;
+    it commits only if the published file actually changes.
+    """
+    max_entries, max_age_days = _feed_settings(feed_cfg)
+    changed = bool(entries) or force_publish
+
+    path = feed_cfg.get("path")
+    if path:
+        try:
+            existing = load_feed(path)
+            merged = merge_feed(existing, entries, max_entries, max_age_days, posted_lookup=lookup)
+            if merged != normalise_feed(existing) or not Path(path).exists():
+                write_feed_atomic(path, merged)
+                changed = True
+                logger.info("Job feed %s: %s (%d new, %d total)", label, path, len(entries), len(merged))
+        except Exception as exc:  # noqa: BLE001 - never break the monitor
+            logger.warning("Could not write job feed %s: %s", path, exc)
+
+    if not changed:
+        return
+    repo = feed_cfg.get("github_repo")
+    token = os.environ.get(TOKEN_ENV_VAR, "").strip()
+    if repo and token:
+        try:
+            publish_to_github(entries, repo, token,
+                              path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
+                              branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
+                              max_entries=max_entries, max_age_days=max_age_days,
+                              posted_lookup=lookup)
+        except Exception as exc:  # noqa: BLE001 - never break the monitor
+            logger.warning("Could not publish job feed to GitHub: %s", exc)
+    elif repo:
+        logger.debug("GITHUB_TOKEN not set; job feed not published to GitHub")
+
+
+def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]],
+                 current_jobs: Iterable[Job] | None = None) -> int:
     """Rebuild the feed from already-recorded jobs (e.g. the database) and publish it.
 
-    Used once to backfill the feed with jobs that were alerted before the
-    feed existed. ``jobs_with_times`` are ``(job, first_seen)`` pairs; each
-    entry keeps its original ``first_seen`` as ``found_at``. The usual rules
-    apply (``max_age_days``, ``max_entries``), and entries already in the
-    feed are kept. Returns the number of entries offered to the feed.
+    Used to backfill the feed with jobs that were alerted before the feed
+    existed. ``jobs_with_times`` are ``(job, first_seen)`` pairs; each entry
+    keeps its original ``first_seen`` as ``found_at``. ``current_jobs`` (a
+    fresh fetch) supplies posting dates by URL. The usual rules apply
+    (``max_age_days``, ``max_entries``) and entries already in the feed are
+    kept. Returns the number of entries offered to the feed.
     """
     feed_cfg = config.get("feed") or {}
     if not feed_cfg.get("enabled", False):
@@ -232,64 +316,27 @@ def rebuild_feed(config: dict[str, Any], jobs_with_times: list[tuple[Job, str]])
         found = parse_found_at(first_seen)
         if found is not None:
             entries.append(job_to_entry(job, found.replace(microsecond=0).isoformat().replace("+00:00", "Z")))
-    entries.sort(key=lambda e: e["found_at"], reverse=True)
-    max_entries = int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES))
-    max_age_days = feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS)
-
-    path = feed_cfg.get("path")
-    if path:
-        try:
-            merged = merge_feed(load_feed(path), entries, max_entries, max_age_days)
-            merged.sort(key=lambda e: e["found_at"], reverse=True)
-            write_feed_atomic(path, merged)
-            logger.info("Job feed rebuilt: %s (%d entries)", path, len(merged))
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Could not write job feed %s: %s", path, exc)
-
-    repo = feed_cfg.get("github_repo")
-    token = os.environ.get(TOKEN_ENV_VAR, "").strip()
-    if repo and token:
-        publish_to_github(entries, repo, token,
-                          path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
-                          branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
-                          max_entries=max_entries, max_age_days=max_age_days)
-    elif repo:
-        logger.info("GITHUB_TOKEN not set; rebuilt feed was not published to GitHub")
+    _write_and_publish(feed_cfg, entries, posted_lookup_from(current_jobs),
+                       force_publish=True, label="rebuilt")
     return len(entries)
 
 
-def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = None) -> None:
-    """Add ``new_jobs`` to the local feed file and, if configured, to GitHub.
+def update_feed(config: dict[str, Any], new_jobs: list[Job], now: str | None = None,
+                current_jobs: Iterable[Job] | None = None) -> None:
+    """Add ``new_jobs`` to the feed (local file and, if configured, GitHub).
 
-    Does nothing when there are no new jobs or ``feed.enabled`` is false.
-    Never raises: every failure is logged as a warning.
+    ``current_jobs`` are all postings that matched this check; their posting
+    dates fill in entries that don't have one yet (older entries, or ones
+    added before posting dates were recorded). With no new jobs, the feed is
+    only touched if that fills something in. Does nothing when
+    ``feed.enabled`` is false. Never raises: failures are logged as warnings.
     """
     feed_cfg = config.get("feed") or {}
-    if not new_jobs or not feed_cfg.get("enabled", False):
+    if not feed_cfg.get("enabled", False):
         return
     found_at = now or utc_now_iso()
     entries = [job_to_entry(job, found_at) for job in new_jobs]
-    max_entries = int(feed_cfg.get("max_entries", DEFAULT_MAX_ENTRIES))
-    max_age_days = feed_cfg.get("max_age_days", DEFAULT_MAX_AGE_DAYS)
-
-    path = feed_cfg.get("path")
-    if path:
-        try:
-            merged = merge_feed(load_feed(path), entries, max_entries, max_age_days)
-            write_feed_atomic(path, merged)
-            logger.info("Job feed updated: %s (%d new, %d total)", path, len(entries), len(merged))
-        except Exception as exc:  # noqa: BLE001 - never break the monitor
-            logger.warning("Could not write job feed %s: %s", path, exc)
-
-    repo = feed_cfg.get("github_repo")
-    token = os.environ.get(TOKEN_ENV_VAR, "").strip()
-    if repo and token:
-        try:
-            publish_to_github(entries, repo, token,
-                              path=feed_cfg.get("github_path", DEFAULT_REPO_PATH),
-                              branch=feed_cfg.get("github_branch", DEFAULT_BRANCH),
-                              max_entries=max_entries, max_age_days=max_age_days)
-        except Exception as exc:  # noqa: BLE001 - never break the monitor
-            logger.warning("Could not publish job feed to GitHub: %s", exc)
-    elif repo:
-        logger.debug("GITHUB_TOKEN not set; job feed not published to GitHub")
+    lookup = posted_lookup_from(current_jobs)
+    if not entries and not lookup:
+        return
+    _write_and_publish(feed_cfg, entries, lookup, force_publish=False, label="updated")
