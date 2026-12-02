@@ -33,6 +33,11 @@ htmlcov/
 
 # Secrets / env
 .env
+.env.*
+!.env.example
+
+# Docker volume (SQLite database)
+data/
 
 # Logs
 *.log
