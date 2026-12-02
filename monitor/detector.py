@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
+from scraper.ashby import AshbyScraper
 from scraper.base import BaseScraper
 from scraper.generic import GenericScraper
 from scraper.greenhouse import GreenhouseScraper
@@ -12,6 +13,7 @@ from scraper.lever import LeverScraper
 _SCRAPERS: dict[str, type[BaseScraper]] = {
     "greenhouse": GreenhouseScraper,
     "lever": LeverScraper,
+    "ashby": AshbyScraper,
     "generic": GenericScraper,
 }
 
@@ -22,13 +24,15 @@ def _host_matches(host: str, domain: str) -> bool:
 
 
 def detect_platform(url: str) -> str:
-    """Return ``"greenhouse"``, ``"lever"`` or ``"generic"`` based on the URL's hostname."""
+    """Return ``"greenhouse"``, ``"lever"``, ``"ashby"`` or ``"generic"`` based on the URL's hostname."""
     parsed = urlparse(url.strip() if "://" in url else f"https://{url.strip()}")
     host = (parsed.hostname or "").lower()
     if _host_matches(host, "greenhouse.io"):
         return "greenhouse"
     if _host_matches(host, "lever.co"):
         return "lever"
+    if _host_matches(host, "ashbyhq.com") or _host_matches(host, "ashby.com"):
+        return "ashby"
     return "generic"
 
 

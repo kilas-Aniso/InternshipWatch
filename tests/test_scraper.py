@@ -565,7 +565,7 @@ def test_get_scraper_raises_without_token(url):
 
 def test_scrapers_registry_covers_all_platforms():
     """Every platform detect_platform can return has a registered scraper."""
-    assert set(detector._SCRAPERS) == {"greenhouse", "lever", "generic"}
+    assert set(detector._SCRAPERS) == {"greenhouse", "lever", "ashby", "generic"}
     for name, cls in detector._SCRAPERS.items():
         assert cls.source == name
 

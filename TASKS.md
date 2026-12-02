@@ -18,3 +18,17 @@
 [x] Write tests for notifier module — QA Engineer — Done
 [x] Integration test: full run end to end — Tech Lead — Done
 [x] Build InternshipWatch landing page — DevOps Engineer — Done
+
+## Phase 1 completion
+
+[x] Add Ashby scraper support (scraper/ashby.py, detector, Cohere + Harvey) — Backend Engineer — Done
+[ ] Add parallel fetching with ThreadPoolExecutor — Backend Engineer — Status
+[ ] Add cross-source deduplication fingerprint to SQLite — Backend Engineer — Status
+[ ] Live smoke test (Ashby + parallel fetching) — DevOps Engineer — Status
+
+## Phase 3 foundations
+
+[ ] Create PHASE3_PLAN.md architecture document — Product Manager + Backend Engineer — Status
+[ ] Create FastAPI skeleton (api/) — Backend Engineer — Status
+[ ] Build SaaS landing page with waitlist (website/index.html) — Frontend Developer — Status
+[ ] Update project documentation for Phase 3 — DevOps Engineer — Status

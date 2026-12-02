@@ -1,11 +1,11 @@
 # InternshipWatch configuration.
 # Every setting lives here; nothing is hardcoded in the code.
 
-# Career pages to watch. Greenhouse and Lever URLs are detected automatically
+# Career pages to watch. Greenhouse, Lever and Ashby URLs are detected automatically
 # and read through their JSON APIs; any other URL uses the generic HTML scraper.
 companies:
   - name: Cohere
-    url: https://boards.greenhouse.io/cohere
+    url: https://jobs.ashbyhq.com/cohere
   - name: Shopify
     url: https://boards.greenhouse.io/shopify
   - name: Stripe
@@ -13,7 +13,7 @@ companies:
   - name: Khan Academy
     url: https://boards.greenhouse.io/khanacademy
   - name: Harvey
-    url: https://jobs.lever.co/harvey
+    url: https://jobs.ashbyhq.com/harvey
   - name: StackAdapt
     url: https://boards.greenhouse.io/stackadapt
   - name: Superhuman
