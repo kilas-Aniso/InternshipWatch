@@ -176,7 +176,9 @@
 [x] Quiet start per board: seen_groups table, so a newly added company emails no backlog and a board that answered empty still alerts — Data Engineer — Done
 [x] Step 3: title keywords summer student, summer analyst, student researcher, stagiaire, pey, work term — Backend Engineer — Done
 [x] Tests: tests/unit/test_fast_boards.py (12 tests); 593 pass; live --once run on a DB copy (new boards quiet-started) — QA Engineer — Done
-[ ] Deploy the worker (flyctl deploy --ha=false) so 15-minute checks and the new boards go live — DevOps Engineer — Open
+[x] Deploy the worker (flyctl deploy --ha=false) so 15-minute checks and the new boards go live — User — Done (release v16, 2026-12-04 06:09 UTC; 18 backlog postings quiet-started, 15-minute checks running)
+[x] Fix: emailed postings missing from the website (emails ignored the site's 3-week window); postings older than feed.max_posted_age_days are now recorded without an email; 2 tests, 595 pass — Backend Engineer — Done
+[ ] Deploy the email-window fix (flyctl deploy --ha=false) — User — Open
 [ ] Group B scrapers: Amazon (search.json), Microsoft (pcsx API), Workday JSON list for Mastercard + Autodesk (no Playwright, rate-limited), IBM search API, Apple search page — Backend Engineer — Open
 [ ] Group C: sitemap watcher for Meta, Shopify, Intuit (diff job ids, fetch only new pages) — Backend Engineer — Open
 [ ] Banks + NVIDIA (Cloudflare): turn on official job alerts and read them from a Gmail label — User + Platform Engineer — Open

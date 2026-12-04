@@ -152,6 +152,23 @@ def effective_date(entry: dict[str, Any]) -> datetime | None:
     return parse_found_at(entry.get("posted_at")) or parse_found_at(entry.get("found_at"))
 
 
+def posted_before_window(config: dict[str, Any], job: Any, now: datetime | None = None) -> bool:
+    """True if ``job`` was posted before the website's window (``feed.max_posted_age_days``).
+
+    Such a posting never appears on the website, so the scheduler records it
+    without emailing it. A job without a posting date counts as posted now
+    (the website uses its found date), so it is never too old.
+    """
+    _max_entries, _max_age, max_posted = _feed_settings(config.get("feed") or {})
+    if max_posted is None:
+        return False
+    posted = parse_found_at(getattr(job, "posted_at", None))
+    if posted is None:
+        return False
+    now = now or datetime.now(timezone.utc)
+    return posted < now - timedelta(days=float(max_posted))
+
+
 def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[str, Any]],
                max_entries: int = DEFAULT_MAX_ENTRIES,
                max_age_days: float | None = None,

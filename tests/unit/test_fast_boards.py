@@ -196,3 +196,39 @@ def test_config_keywords_still_skip_unrelated_titles():
         "Early Stage Investor",
     ]:
         assert not matches_keywords(title, kw), title
+
+
+# --- emails follow the website's 3-week window ------------------------------------
+
+def test_postings_older_than_site_window_are_recorded_not_emailed(tmp_path):
+    """Found late but posted months ago: recorded silently, because the website won't list it."""
+    from datetime import datetime, timedelta, timezone
+    iso = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    old = Job("30", "Data Intern", "Stripe", "Toronto, ON", "https://boards.greenhouse.io/stripe/jobs/30",
+              "greenhouse", posted_at=iso(80))
+    recent = Job("31", "ML Intern", "Stripe", "Toronto, ON", "https://boards.greenhouse.io/stripe/jobs/31",
+                 "greenhouse", posted_at=iso(2))
+    undated = Job("32", "Dev Co-op", "Stripe", "Toronto, ON", "https://boards.greenhouse.io/stripe/jobs/32",
+                  "greenhouse")
+    sent = []
+    cfg = _cfg(tmp_path, "Stripe")
+    with _boards({"Stripe": [STRIPE]}):
+        scheduler.run_check(cfg, _notifier(sent))
+    with _boards({"Stripe": [STRIPE, old, recent, undated]}):
+        assert set(scheduler.run_check(cfg, _notifier(sent))) == {recent, undated}
+    assert sent[-1] and old not in sent[-1]
+    with JobDatabase(str(tmp_path / "jobs.db")) as db:
+        assert db.job_exists(old)          # recorded, so it is never emailed later either
+    with _boards({"Stripe": [STRIPE, old, recent, undated]}):
+        assert scheduler.run_check(cfg, _notifier(sent)) == []
+
+
+def test_site_window_follows_feed_config():
+    """posted_before_window uses feed.max_posted_age_days; None turns the rule off."""
+    from datetime import datetime, timezone
+    from monitor.feed import posted_before_window
+    now = datetime(2026, 12, 4, tzinfo=timezone.utc)
+    job = Job("1", "Intern", "X", "", "https://x.example/1", "greenhouse", posted_at="2026-11-20T00:00:00Z")
+    assert not posted_before_window({}, job, now)                                   # 14 days < 21 default
+    assert posted_before_window({"feed": {"max_posted_age_days": 7}}, job, now)
+    assert not posted_before_window({"feed": {"max_posted_age_days": None}}, job, now)

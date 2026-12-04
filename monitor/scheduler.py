@@ -24,7 +24,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from monitor.detector import detect_platform, get_scraper
-from monitor.feed import group_key, update_feed
+from monitor.feed import group_key, posted_before_window, update_feed
 from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     DEFAULT_LOCATION_ALLOW,
     DEFAULT_LOCATION_BLOCK,
@@ -498,6 +498,18 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None,
                 quiet_set = set(quiet)
                 new_jobs = [j for j in new_jobs if j not in quiet_set]
         db.mark_groups_seen(status.answered)
+        # Emails follow the website's rule: a posting published before the
+        # website's window (3 weeks) is old news even if we only just found it
+        # (a new keyword, a late feed entry). Record it without emailing it;
+        # the website wouldn't list it either.
+        old = [j for j in new_jobs if posted_before_window(config, j)]
+        if old:
+            db.filter_new_jobs(old)
+            logger.info("Recorded %d posting(s) published more than %s days ago without alerting: %s",
+                        len(old), (config.get("feed") or {}).get("max_posted_age_days", 21),
+                        "; ".join(f"{j.company} | {j.title}" for j in old[:10]))
+            old_set = set(old)
+            new_jobs = [j for j in new_jobs if j not in old_set]
     if quiet:
         # Jobs still to be emailed join the website only once they're delivered.
         pending = set(new_jobs)
