@@ -1,6 +1,6 @@
 # InternshipWatch — Project Plan
 
-_Last updated: 2026-12-02. This file describes the project **as it is now**.
+_Last updated: 2026-12-04. This file describes the project **as it is now**.
 Update it (with README.md and TASKS.md) whenever anything changes._
 
 ---
@@ -18,7 +18,8 @@ and publishes every open posting from the last 3 weeks to the website.
   - Homepage: hero, the 5 newest postings, email-alert signup.
   - [Opportunities](https://kilas-aniso.github.io/internshipwatch/opportunities.html):
     a table of every open internship posted in the last 3 weeks
-    (68 on 2026-12-02, after US-only remote and past-term postings were removed).
+    (64 on 2026-12-04, after release v15 shipped the 3-week window and the
+    US-only remote and past-term filters).
 - Worker: Fly.io app `internshipwatch-worker` (Toronto), one machine.
 - Repo: https://github.com/kilas-Aniso/internshipwatch (branch `main`, public).
 
