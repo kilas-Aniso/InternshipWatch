@@ -166,7 +166,7 @@
 [x] Skip titles for terms that already started ("Winter 2026"); skip SimplifyJobs 🇺🇸 postings; strip 🎓/🛂 markers — Backend Engineer — Done
 [x] Website QA fixes: WCAG AA contrast, 24px tap targets, phone card layout, nav fits at 320px, empty source pills hidden, honest signup success + CASL consent line, Open Graph/Twitter tags, real 404 page, balanced headings — Frontend — Done
 [x] QA: 581 tests pass; site re-checked at 1280/375/320px with no overflow, no JS errors, no small targets — QA Engineer — Done
-[ ] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Open
+[x] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Done (release v15, 2026-12-04: 512 MB, restart always; first check removed 190 stale/US-only postings, 64 open left)
 
 ## Pending / open (start here)
 
