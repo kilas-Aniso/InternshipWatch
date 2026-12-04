@@ -300,12 +300,46 @@ def check_timeout_seconds(config: dict[str, Any]) -> float:
     return max(1.0, minutes) * 60
 
 
-def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = None) -> list[Job]:
+def feeds_interval_seconds(config: dict[str, Any]) -> float:
+    """How often the SimplifyJobs and community feeds are fetched, in seconds.
+
+    ``schedule.feeds_interval_minutes``; defaults to ``schedule.interval_minutes``
+    (every check). Company boards are fetched on every check.
+    """
+    schedule = config.get("schedule") or {}
+    interval = max(1, int(schedule.get("interval_minutes", 60)))
+    try:
+        minutes = float(schedule.get("feeds_interval_minutes", interval))
+    except (TypeError, ValueError):
+        minutes = interval
+    return max(1.0, minutes) * 60
+
+
+# Checks start on a fixed timetable, so a little slack keeps an hourly feed
+# from slipping to the next check because of a few milliseconds of jitter.
+FEEDS_DUE_SLACK_SECONDS = 30
+
+
+def feeds_due(last_run: float | None, now: float, every_seconds: float) -> bool:
+    """True if the feeds should be fetched in a check starting at ``now`` (monotonic seconds).
+
+    The first check always fetches them; after that, once ``every_seconds``
+    have passed since the last check that did.
+    """
+    return last_run is None or now - last_run >= every_seconds - FEEDS_DUE_SLACK_SECONDS
+
+
+def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = None,
+                          include_feeds: bool = True) -> list[Job]:
     """Fetch every source and return the postings that pass all filters, deduplicated.
 
     This is the read-only half of a check: nothing is stored or emailed.
     ``status`` (optional) is filled with the sources that answered and the
     ones that failed or ran past the check's time limit.
+
+    With ``include_feeds=False`` only the company boards are fetched; the
+    SimplifyJobs and community feeds are skipped and count as neither
+    answered nor failed, so their postings on the website are left alone.
     """
     status = status if status is not None else CheckStatus()
     keywords = config.get("keywords") or []
@@ -322,11 +356,15 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
     # alongside the per-company fetches.
     feed_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="feeds")
     try:
-        simplify_future = feed_pool.submit(fetch_simplify, config, watched, timeout)
-        community_future = feed_pool.submit(fetch_community, config, watched, timeout)
+        feed_futures = []
+        if include_feeds:
+            simplify_future = feed_pool.submit(fetch_simplify, config, watched, timeout)
+            community_future = feed_pool.submit(fetch_community, config, watched, timeout)
+            feed_futures = [simplify_future, community_future]
         results = fetch_all_companies(companies, timeout, keywords=keywords, deadline=deadline)
         remaining = max(0.0, deadline - time.monotonic())
-        wait([simplify_future, community_future], timeout=remaining)
+        if feed_futures:
+            wait(feed_futures, timeout=remaining)
     finally:
         feed_pool.shutdown(wait=False, cancel_futures=True)
 
@@ -337,14 +375,18 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
         logger.error("%s abandoned: no answer before the check's time limit", label)
         return FetchFailed()
 
-    simplify_jobs = feed_result(simplify_future, "SimplifyJobs")
-    community_jobs = feed_result(community_future, "Community repo")
+    if include_feeds:
+        simplify_jobs = feed_result(simplify_future, "SimplifyJobs")
+        community_jobs = feed_result(community_future, "Community repo")
+    else:
+        simplify_jobs, community_jobs = [], []
+        logger.debug("Feeds not due this check: company boards only")
 
     for company, (name, jobs) in zip(companies, results):
         status.record(name, group_key(detect_platform(company.get("url", "")), name), jobs)
-    if sources.get("simplify"):
+    if include_feeds and sources.get("simplify"):
         status.record("SimplifyJobs", "simplify", simplify_jobs)
-    if sources.get("community"):
+    if include_feeds and sources.get("community"):
         status.record("Community repo", "community", community_jobs)
     if status.failed:
         logger.warning("%d of %d source(s) failed this check: %s",
@@ -399,12 +441,15 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
     return unique
 
 
-def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Job]:
+def run_check(config: dict[str, Any], notifier: EmailNotifier | None,
+              include_feeds: bool = True) -> list[Job]:
     """Run one full monitoring pass and return the newly discovered jobs.
 
     Args:
         config: The parsed configuration (see ``config.yaml``).
         notifier: Used to email new jobs; ``None`` disables alerts.
+        include_feeds: Also fetch the SimplifyJobs and community feeds (see
+            ``collect_matching_jobs``); False checks only the company boards.
 
     Returns:
         The jobs that matched the keywords and location rules and were not
@@ -412,7 +457,7 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     """
     db_path = config["storage"]["db_path"]
     status = CheckStatus()
-    unique = collect_matching_jobs(config, status)
+    unique = collect_matching_jobs(config, status, include_feeds=include_feeds)
     matching_count = len(unique)
     # Only sources that answered may close website postings; if most sources
     # failed (network trouble), close nothing at all this time.
@@ -426,20 +471,33 @@ def run_check(config: dict[str, Any], notifier: EmailNotifier | None) -> list[Jo
     with JobDatabase(db_path) as db:
         new_jobs = [j for j in unique if not db.job_exists(j)]
         # Quiet start: when a source is seen for the first time in a database
-        # that already has jobs (e.g. a feed was just switched on), its current
-        # postings are a backlog, not news. Record them and add them to the
-        # website feed, but don't email them; later additions alert as usual.
+        # that already has jobs (e.g. a feed was just switched on, or a company
+        # board was just added), its current postings are a backlog, not news.
+        # Record them and add them to the website feed, but don't email them;
+        # later additions alert as usual. "First time" means a source type with
+        # no recorded jobs, or a board/feed that has never answered a check.
         quiet: list[Job] = []
-        if new_jobs and db.count() > 0:
+        if db.count() > 0:
+            seen = db.seen_groups()
+            if not seen:
+                # First check since seen_groups existed: everything with
+                # recorded jobs counts as seen already.
+                seen = {group_key(src, company) for src, company in db.source_companies()}
+                db.mark_groups_seen(seen)
+            first_groups = status.answered - seen
             new_sources = {j.source for j in new_jobs} - db.sources()
-            quiet = [j for j in new_jobs if j.source in new_sources]
+            quiet = [j for j in new_jobs
+                     if j.source in new_sources or group_key(j.source, j.company) in first_groups]
             if quiet:
                 db.filter_new_jobs(quiet)
+                labels = sorted(new_sources | {group_key(j.source, j.company) for j in quiet} & first_groups)
                 logger.info(
                     "Quiet start: recorded %d existing posting(s) from new source(s) %s without alerting",
-                    len(quiet), ", ".join(sorted(new_sources)),
+                    len(quiet), ", ".join(labels),
                 )
-                new_jobs = [j for j in new_jobs if j.source not in new_sources]
+                quiet_set = set(quiet)
+                new_jobs = [j for j in new_jobs if j not in quiet_set]
+        db.mark_groups_seen(status.answered)
     if quiet:
         # Jobs still to be emailed join the website only once they're delivered.
         pending = set(new_jobs)
@@ -492,6 +550,8 @@ def start_scheduler(
     schedule = config.get("schedule") or {}
     interval = max(1, int(schedule.get("interval_minutes", 60)))
     run_on_start = bool(schedule.get("run_on_start", True))
+    feeds_every = feeds_interval_seconds(config)
+    last_feeds: list[float | None] = [None]   # monotonic start time of the last check with feeds
 
     job_kwargs: dict[str, Any] = {}
     if run_on_start:
@@ -501,8 +561,12 @@ def start_scheduler(
 
     scheduler = BlockingScheduler()
     def scheduled_check() -> None:
-        """One scheduled run: check, then report the result."""
-        new_jobs = run_check(config, notifier)
+        """One scheduled run: check (feeds only when due), then report the result."""
+        started = time.monotonic()
+        include = feeds_due(last_feeds[0], started, feeds_every)
+        if include:
+            last_feeds[0] = started
+        new_jobs = run_check(config, notifier, include_feeds=include)
         if on_complete is not None:
             on_complete(new_jobs)
 
@@ -515,7 +579,8 @@ def start_scheduler(
         coalesce=True,     # collapse missed runs into one
         **job_kwargs,
     )
-    logger.info("Scheduler started: checking every %d minute(s)", interval)
+    logger.info("Scheduler started: company boards every %d minute(s), feeds every %d minute(s)",
+                interval, round(max(feeds_every, interval * 60) / 60))
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):

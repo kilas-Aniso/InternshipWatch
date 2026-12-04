@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     fingerprint TEXT,
     UNIQUE (source, company, job_id)
 );
+CREATE TABLE IF NOT EXISTS seen_groups (
+    group_key  TEXT PRIMARY KEY,
+    first_seen TEXT NOT NULL
+);
 """
 
 # SQLite cannot add a UNIQUE column with ALTER TABLE, so uniqueness of the
@@ -199,6 +203,28 @@ class JobDatabase:
     def sources(self) -> set[str]:
         """Return every source that has at least one recorded job."""
         return {row[0] for row in self._db.execute("SELECT DISTINCT source FROM jobs")}
+
+    def source_companies(self) -> set[tuple[str, str]]:
+        """Return every ``(source, company)`` pair that has at least one recorded job."""
+        return {(row[0], row[1]) for row in self._db.execute("SELECT DISTINCT source, company FROM jobs")}
+
+    def seen_groups(self) -> set[str]:
+        """Return the source groups (a feed, or one company's board) that have answered a check before.
+
+        Unlike :meth:`sources`, a board that answered with no matching
+        postings still counts, so its first real posting is not mistaken
+        for a backlog.
+        """
+        return {row[0] for row in self._db.execute("SELECT group_key FROM seen_groups")}
+
+    def mark_groups_seen(self, keys: Iterable[str]) -> None:
+        """Record that these source groups have answered a check (already-known keys are kept as they are)."""
+        now = _utc_now_iso()
+        self._db.executemany(
+            "INSERT OR IGNORE INTO seen_groups (group_key, first_seen) VALUES (?, ?)",
+            [(k, now) for k in keys if k],
+        )
+        self._db.commit()
 
     def count(self) -> int:
         """Return the number of stored jobs."""

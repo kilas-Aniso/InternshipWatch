@@ -102,10 +102,14 @@ its current postings will be treated as new again.
 | Khan Academy | Greenhouse | ✅ Working |
 | StackAdapt | Greenhouse | ✅ Working |
 | Mercury | Greenhouse | ✅ Working |
+| Databricks, Roblox, Pinterest, Lyft, MongoDB | Greenhouse | ✅ Working (added 2026-12-04) |
+| Hootsuite | Greenhouse | ✅ Working |
 | Cohere | Ashby | ✅ Working |
 | Harvey | Ashby | ✅ Working |
-| Shopify | Own careers site | ⚠️ Not supported yet (logged as an error) |
-| Superhuman | Own careers site | ⚠️ Not supported yet (logged as an error) |
+| Wealthsimple, Lightspeed, Klue, Float, Clearco | Ashby | ✅ Working |
+| Shopify | Own careers site | ⚪ Disabled; covered by SimplifyJobs |
+| Superhuman | Own careers site | ⚪ Disabled; covered by SimplifyJobs |
+| RBC, TD, Scotiabank, BMO | Workday | ⚪ Disabled: Cloudflare bot check |
 
 Any other company whose board is on Greenhouse, Lever or Ashby works the
 same way. Add its board URL.
@@ -129,8 +133,12 @@ A job is reported only if its title contains one of these words (whole word,
 case-insensitive, optional plural "s"). An empty list reports **every** job.
 
 ```yaml
-keywords: [intern, internship, co-op, coop]
+keywords: [intern, internship, co-op, coop, "2027",
+           summer student, summer analyst, student researcher, stagiaire, pey, work term]
 ```
+
+Phrases match as whole phrases: "summer analyst" catches "Summer Analyst,
+Engineering" but not "Data Analyst".
 
 ### `locations`
 
@@ -162,10 +170,17 @@ check logs how many jobs passed and how many were skipped. Run with
 
 ```yaml
 schedule:
-  interval_minutes: 60        # minutes between checks (minimum 1)
+  interval_minutes: 15        # minutes between checks of the company boards (minimum 1)
+  feeds_interval_minutes: 60  # minutes between fetches of the SimplifyJobs and community feeds
   run_on_start: true          # also check immediately at startup
   check_timeout_minutes: 10   # time limit for one check
 ```
+
+Company boards are small JSON requests, so they are checked every 15
+minutes: a new posting on a watched board is emailed within about 15
+minutes. The two feeds change slowly and are fetched on every fourth check.
+A check without the feeds leaves their postings on the website alone. If
+`feeds_interval_minutes` is missing, the feeds are fetched on every check.
 
 Each check has a time limit. A board or feed that hasn't answered by then
 is abandoned and counts as failed for that check, so a hung connection
@@ -344,10 +359,14 @@ sources:
   community_url: "https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md"
 ```
 
-**Quiet start:** the first time a source produces jobs in a database that
-already has other jobs, those postings are recorded and added to the website
-without being emailed. This avoids a single 100+ job alert when you switch a
-feed on. Anything that source adds later is emailed as usual.
+**Quiet start:** the first time a source answers in a database that already
+has other jobs, its current postings are recorded and added to the website
+without being emailed. A source here is a feed, or one company's board, so
+adding a company to `config.yaml` doesn't email its backlog either. This
+avoids a single 100+ job alert when you switch a feed on. Anything that
+source adds later is emailed as usual. The `seen_groups` table remembers
+every board that has answered, even with no matches, so a quiet board's first
+real posting still alerts.
 
 **Location filter:** besides the `allow` terms, a Canadian province code after
 a place counts as Canada ("Markham, ON", "Longueuil, QC"). The codes are
@@ -405,7 +424,7 @@ serve `GET /health` on port 9091:
 ```
 
 When the scheduler is running and no check has finished for three intervals
-(three hours at the default 60 minutes), `/health` answers **503** with
+(45 minutes at the 15-minute interval), `/health` answers **503** with
 `"status": "stale"`, and a watchdog makes the worker exit so Fly restarts it.
 
 ## Website

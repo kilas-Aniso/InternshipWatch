@@ -53,6 +53,24 @@ companies:
   - name: Clearco
     url: https://jobs.ashbyhq.com/clearco
     platform: ashby
+  # Priority companies: big tech with public Greenhouse boards (verified 2026-12-04).
+  # Checked every `schedule.interval_minutes` so new postings alert quickly.
+  - name: Databricks
+    url: https://boards.greenhouse.io/databricks
+    platform: greenhouse
+  - name: Roblox
+    url: https://boards.greenhouse.io/roblox
+    platform: greenhouse
+  - name: Pinterest
+    url: https://boards.greenhouse.io/pinterest
+    platform: greenhouse
+  - name: Lyft
+    url: https://boards.greenhouse.io/lyft
+    platform: greenhouse
+  - name: MongoDB
+    url: https://boards.greenhouse.io/mongodb
+    platform: greenhouse
+
   # Not added: Nuvei and Properly (no public Greenhouse/Lever/Ashby board found);
   # Shopify (own careers site; its Workday URL doesn't exist). Shopify postings
   # still arrive through the SimplifyJobs feed.
@@ -87,6 +105,12 @@ keywords:
   - co-op
   - coop
   - "2027"
+  - summer student      # banks: "Technology Summer Student"
+  - summer analyst      # banks and capital markets
+  - student researcher  # Google's research internships
+  - stagiaire           # French postings in Quebec ("Développeur (Stagiaire)")
+  - pey                 # U of T Professional Experience Year
+  - work term           # Canadian co-op wording ("4-month work term")
 
 # Location filter, applied after keyword matching. These match the job's
 # LOCATION (keywords above match the TITLE). Case-insensitive, whole words.
@@ -142,7 +166,8 @@ sources:
   community_url: "https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md"
 
 schedule:
-  interval_minutes: 60   # how often to check all companies
+  interval_minutes: 15        # how often to check the company boards (small JSON requests)
+  feeds_interval_minutes: 60  # how often to fetch the SimplifyJobs and community feeds
   run_on_start: true     # run one check immediately at startup
   check_timeout_minutes: 10   # a check gives up on sources still running after this
 

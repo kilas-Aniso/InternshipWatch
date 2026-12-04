@@ -230,9 +230,9 @@ def test_scheduler_runs_check_on_worker_thread(tmp_path):
 
     real_run_check = scheduler.run_check
 
-    def wrapped_run_check(config, notifier):
+    def wrapped_run_check(config, notifier, include_feeds=True):
         """Run the real check, then stop the scheduler."""
-        results.append(real_run_check(config, notifier))
+        results.append(real_run_check(config, notifier, include_feeds=include_feeds))
         ran.set()
 
     cfg = {"companies": [{"name": "A", "url": "https://a.example"}], "keywords": ["intern"],
