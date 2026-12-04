@@ -168,6 +168,21 @@
 [x] QA: 581 tests pass; site re-checked at 1280/375/320px with no overflow, no JS errors, no small targets — QA Engineer — Done
 [x] Run flyctl scale memory 512 -a internshipwatch-worker, then flyctl deploy --ha=false to ship the fixes — User — Done (release v15, 2026-12-04: 512 MB, restart always; first check removed 190 stale/US-only postings, 64 open left)
 
+## Main goal: watch the priority companies' own careers sites (2026-12-04)
+
+[x] Analyse the owner's 25 priority companies: careers platform, public endpoint, robots.txt, feed coverage and feed delay (PROJECT_PLAN "Main goal") — Tech Lead — Done
+[x] Step 1: add Databricks, Roblox, Pinterest, Lyft, MongoDB Greenhouse boards (7 of 25 watched directly) — Backend Engineer — Done
+[x] Step 2: company boards every 15 minutes, feeds every 60 (schedule.feeds_interval_minutes); a check without feeds leaves their postings alone — Tech Lead — Done
+[x] Quiet start per board: seen_groups table, so a newly added company emails no backlog and a board that answered empty still alerts — Data Engineer — Done
+[x] Step 3: title keywords summer student, summer analyst, student researcher, stagiaire, pey, work term — Backend Engineer — Done
+[x] Tests: tests/unit/test_fast_boards.py (12 tests); 593 pass; live --once run on a DB copy (new boards quiet-started) — QA Engineer — Done
+[ ] Deploy the worker (flyctl deploy --ha=false) so 15-minute checks and the new boards go live — DevOps Engineer — Open
+[ ] Group B scrapers: Amazon (search.json), Microsoft (pcsx API), Workday JSON list for Mastercard + Autodesk (no Playwright, rate-limited), IBM search API, Apple search page — Backend Engineer — Open
+[ ] Group C: sitemap watcher for Meta, Shopify, Intuit (diff job ids, fetch only new pages) — Backend Engineer — Open
+[ ] Banks + NVIDIA (Cloudflare): turn on official job alerts and read them from a Gmail label — User + Platform Engineer — Open
+[ ] Record alert delay per source (alert time minus posting date) in /metrics — Backend Engineer — Open
+[ ] Optional: phone push notifications next to email — Platform Engineer — Open
+
 ## Pending / open (start here)
 
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3

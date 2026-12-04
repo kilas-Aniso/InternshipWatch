@@ -7,10 +7,17 @@ Update it (with README.md and TASKS.md) whenever anything changes._
 
 ## Start here (picking the project back up)
 
-**What it is:** a monitor for Canadian CS students. Every hour a worker
-on Fly.io checks company job boards and two community internship lists. It
-emails new Canada/Remote internships to the owner and to website subscribers,
-and publishes every open posting from the last 3 weeks to the website.
+**What it is:** a monitor for Canadian CS students. A worker on Fly.io
+checks company job boards every 15 minutes and two community internship
+lists every hour. It emails new Canada/Remote internships to the owner and to
+website subscribers, and publishes every open posting from the last 3 weeks
+to the website.
+
+**Main goal (the owner's reason for the project):** watch the *real careers
+sites* of the companies below and alert within minutes of a new posting, so
+the owner can be among the first to apply. The community feeds are a safety
+net, not the goal; the website and Phase 3 are the bigger-scale version. See
+[Main goal: direct company coverage](#main-goal-direct-company-coverage).
 
 **Live right now:**
 
@@ -34,7 +41,7 @@ and publishes every open posting from the last 3 weeks to the website.
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
 
-**Health check (2026-12-02):** 581 tests pass, and CI and the website deploy
+**Health check (2026-12-04):** 593 tests pass. **(2026-12-02):** 581 tests pass, and CI and the website deploy
 are green. All 12 enabled boards and both feeds respond, and the live site
 shows no JS or HTTP errors.
 
@@ -48,14 +55,40 @@ worker, `[[restart]] policy = "always"` and 512 MB in `fly.toml`.
 
 ---
 
+## Main goal: direct company coverage
+
+Status of the owner's 25 priority companies (analysis 2026-12-04: each site
+probed with plain requests and its robots.txt read). **7 of 25 are watched
+directly**; 16 can be, within the project's rules.
+
+| Group | Companies | How | Status |
+|---|---|---|---|
+| Watched directly | Stripe, Wealthsimple, Databricks, Roblox, Pinterest, Lyft, MongoDB | Greenhouse / Ashby JSON | ✅ Every 15 min (the last 5 added 2026-12-04) |
+| B: small new scrapers | Amazon, Microsoft, Mastercard, Autodesk, IBM, Apple | The public JSON/HTML job list each company's own careers page uses (Microsoft's robots.txt explicitly allows its job API; Mastercard and Autodesk answer Workday's JSON list without a browser) | ⏳ Next |
+| C: sitemap watcher | Meta, Shopify, Intuit | Job sitemaps (allowed): new job ids = new postings; fetch only those pages | ⏳ After B |
+| D: not possible within the rules | RBC, TD, Scotiabank, BMO, CIBC, Sun Life, NVIDIA | Workday behind Cloudflare: every request got a 429 challenge | Feeds; plan: read the banks' official job-alert emails from a Gmail label |
+| D | Google, Uber | robots.txt disallows Google's results pages and Uber's job API | Feeds only |
+
+**Feed delay (measured 2026-12-04 on 18 Greenhouse postings):** SimplifyJobs
+listed them 1–29 days after the company posted; the community repo shows the
+company's own date (it is either fast or copies the date). Feeds also only
+give the day, so direct boards are the only way to know within minutes.
+
+**Workday rate limit:** Workday started challenging this machine after about a
+dozen requests, so any Workday board (Mastercard, Autodesk) must be
+requested rarely.
+
+---
+
 ## How it works
 
 ```
 main.py  ──► config.yaml (+ git-ignored config.local.yaml, + env vars)
    │         flags: --once  --no-email  --log-level  --metrics  --rebuild-feed
    ▼
-monitor/scheduler.py  (APScheduler, every 60 min, runs once at start;
-   │                   10-min limit per check: unanswered sources are abandoned as failed)
+monitor/scheduler.py  (APScheduler, boards every 15 min, feeds every 60 min (every 4th check),
+   │                   runs once at start; 10-min limit per check: unanswered sources are
+   │                   abandoned as failed; a check without feeds leaves their postings alone)
    │
    ├─ company boards, in parallel (≤8 threads): detector.py picks the scraper
    │     greenhouse.py | lever.py | ashby.py | workday.py (Playwright) | generic.py
@@ -72,8 +105,10 @@ collect_matching_jobs():
    ▼
 run_check():
    storage/db.py  → which jobs are new (key OR fingerprint not stored yet)
-   quiet start    → a source seen for the first time in a non-empty DB is
-                    recorded and published, not emailed (no 100+ job alert)
+   quiet start    → a source type with no jobs yet, or a board/feed that has never
+                    answered (seen_groups table), in a non-empty DB: its backlog is
+                    recorded and published, not emailed (no 100+ job alert when a
+                    company is added); a board that answered empty still alerts
    notifier/email.py → one alert to the owner; if it sends, one separate
                     email per subscriber (unsubscribe link)
    record jobs in SQLite (only after the alert succeeds, or alerts are off)
@@ -90,20 +125,22 @@ board is logged and skipped.
 
 ---
 
-## Data sources (status 2026-12-02)
+## Data sources (status 2026-12-04)
 
 | Source | How | Status | Open internships on the site |
 |---|---|---|---|
 | Canadian Tech Internships 2027 (community repo) | `scraper/community.py`, raw README Markdown | ✅ Working | 160 |
 | SimplifyJobs Summer 2027 | `scraper/simplify.py`, raw README HTML tables | ✅ Working | 94 |
-| Greenhouse boards: Stripe, Khan Academy, StackAdapt, Mercury, Hootsuite | JSON API | ✅ All respond | 6 (all Stripe) |
-| Ashby boards: Cohere, Harvey, Wealthsimple, Lightspeed, Klue, Float, Clearco | JSON API | ✅ All respond | 2 (all Cohere) |
+| Greenhouse boards: Stripe, Khan Academy, StackAdapt, Mercury, Hootsuite | JSON API | ✅ All respond | 0 on 2026-12-04 (Stripe's are older than 3 weeks) |
+| Greenhouse boards added 2026-12-04: Databricks, Roblox, Pinterest, Lyft, MongoDB | JSON API | ✅ All respond (856/258/149/143/428 listings) | 18 matching postings, recorded by quiet start; most older than 3 weeks |
+| Ashby boards: Cohere, Harvey, Wealthsimple, Lightspeed, Klue, Float, Clearco | JSON API | ✅ All respond | 0 on 2026-12-04 |
 | Lever: Superhuman | JSON API | ⚪ Disabled (board 404s) | 0 |
 | Shopify (Greenhouse) | — | ⚪ Disabled (custom careers site); covered by SimplifyJobs | — |
 | Workday: RBC, TD, Scotiabank, BMO | Playwright | ⚪ Disabled: Cloudflare bot check (we don't try to bypass it). Their postings arrive through the community repo | — |
 
-Most watched boards respond fine but list no Canada/remote internships at
-the moment. The two feeds supply almost everything.
+Most watched boards respond fine but list no recent Canada/remote internships
+at the moment. On 2026-12-04 the two feeds supplied all 64 postings on the
+site (SimplifyJobs 35, community 29).
 
 **Posting dates (`posted_at`):** Greenhouse `first_published`, Lever
 `createdAt`, Ashby `publishedAt`, SimplifyJobs "Age" column (to the day),
@@ -134,7 +171,7 @@ the worker's feed commits.
 
 | Piece | Where | Details |
 |---|---|---|
-| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for 3 hours, and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
+| Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for 3 intervals (45 min), and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
 | Database | Fly volume `internshipwatch_data` at `/app/data` | `INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`, `INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json`; 1 GB, daily snapshots |
 | Secrets (`fly secrets`) | never in repo or image | `INTERNSHIPWATCH_EMAIL_PASSWORD` (16-letter Gmail App Password), `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`, `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write), `INTERNSHIPWATCH_SUBSCRIBERS` (comma-separated signups) |
 | Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch/ |
@@ -180,7 +217,7 @@ internshipwatch/
 ├── monitor/
 │   ├── detector.py         # URL → platform → scraper; FEED_SOURCES note
 │   ├── filters.py          # keyword + location matching (pure functions)
-│   ├── scheduler.py        # collect_matching_jobs, run_check, quiet start, feeds, CheckStatus, time limit
+│   ├── scheduler.py        # collect_matching_jobs, run_check, quiet start, feeds (own interval), CheckStatus, time limit
 │   ├── feed.py             # jobs.json: merge, open/closed sync, GitHub publish
 │   └── health.py           # /health and /metrics server, stale detection, watchdog
 ├── storage/db.py           # SQLite jobs table, key + fingerprint dedupe
@@ -190,7 +227,7 @@ internshipwatch/
 ├── deploy/                 # Fly, Docker, systemd, GitHub token, subscriber guides
 ├── Dockerfile  docker-compose.yml  fly.toml  .env.example
 ├── .github/workflows/      # ci.yml, deploy-website.yml
-└── tests/                  # 581 offline tests; tests/integration = live (opt-in)
+└── tests/                  # 593 offline tests; tests/integration = live (opt-in)
 ```
 
 ---
@@ -216,7 +253,9 @@ def fetch_community_repo(url, timeout=10, keywords=DEFAULT_KEYWORDS, location_ru
 def matches_keywords(title, keywords) -> bool          # whole word, case-insensitive
 def matches_location(location, allow, block, keep_unmatched) -> bool
 # monitor/scheduler.py
-def collect_matching_jobs(config, status=None) -> list[Job]; def run_check(config, notifier) -> list[Job]
+def collect_matching_jobs(config, status=None, include_feeds=True) -> list[Job]
+def run_check(config, notifier, include_feeds=True) -> list[Job]
+def feeds_interval_seconds(config) -> float; def feeds_due(last_run, now, every_seconds) -> bool
 class CheckStatus   # answered source groups + failed sources; .degraded if > half failed
 # scraper/base.py: FetchFailed(list) = an empty result that means "this source failed"
 # monitor/feed.py
@@ -226,7 +265,9 @@ class OpenPostings   # current open postings + answered groups; decides open / c
 # monitor/health.py
 class HealthState(stale_after_seconds=None); def start_watchdog(state, check_every_seconds=60, on_stale=None)
 # storage/db.py
-class JobDatabase: job_exists, insert_job, filter_new_jobs, count, sources, get_jobs_with_first_seen
+class JobDatabase: job_exists, insert_job, filter_new_jobs, count, sources, source_companies,
+                   seen_groups, mark_groups_seen, get_jobs_with_first_seen
+# tables: jobs; seen_groups(group_key, first_seen) = every board/feed that has answered a check
 # notifier/email.py
 class EmailNotifier: from_config, build_message, send_alert, send_to_subscribers
 ```
@@ -274,13 +315,14 @@ true. An empty location is kept.
 ## Config (`config.yaml`, abridged)
 
 ```yaml
-companies:  [{name, url, platform, enabled}]     # 18 listed, 12 enabled
-keywords:   [intern, internship, co-op, coop, "2027"]
+companies:  [{name, url, platform, enabled}]     # 23 listed, 17 enabled
+keywords:   [intern, internship, co-op, coop, "2027", summer student, summer analyst,
+             student researcher, stagiaire, pey, work term]
 locations:  {allow: [canada, remote, toronto, ...], block: [new york, ...], keep_unmatched: false}
 sources:
   simplify: true        # + simplify_url
   community: true       # + community_url
-schedule:   {interval_minutes: 60, run_on_start: true, check_timeout_minutes: 10}
+schedule:   {interval_minutes: 15, feeds_interval_minutes: 60, run_on_start: true, check_timeout_minutes: 10}
 feed:       {enabled: true, path: website/jobs.json, max_entries: 1000, max_age_days: 21,
              github_repo: kilas-Aniso/internshipwatch, github_path: website/jobs.json, github_branch: main}
 storage:    {db_path: internshipwatch.db}
@@ -380,8 +422,17 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
     - Site: WCAG AA contrast, 24px tap targets, phone cards, nav fits at 320px,
       hidden empty source filters, honest signup copy + CASL line, Open Graph
       tags, real 404 page, balanced headings.
+12. **Direct company coverage, step 1 (2026-12-04):**
+    - Analysis of the owner's 25 priority companies (see "Main goal").
+    - Databricks, Roblox, Pinterest, Lyft and MongoDB boards added (7 of 25 direct).
+    - Company boards checked every 15 minutes; feeds stay hourly.
+    - Quiet start per board (`seen_groups`), so adding a company emails no backlog.
+    - Title keywords for bank, research and French postings: summer student,
+      summer analyst, student researcher, stagiaire, PEY, work term.
 
-## Phase 3: hosted multi-user version (next)
+## Phase 3: hosted multi-user version (after the main goal)
+
+Comes after groups B and C of "Main goal" above.
 
 Supabase (auth + Postgres), a worker that reads each user's companies and
 keywords from Supabase, a Next.js dashboard on Vercel, and the custom domain
