@@ -368,6 +368,13 @@ source adds later is emailed as usual. The `seen_groups` table remembers
 every board that has answered, even with no matches, so a quiet board's first
 real posting still alerts.
 
+**Emails follow the website's 3-week window:** a posting whose posting date
+is older than `feed.max_posted_age_days` (21 days) is recorded without being
+emailed, even if InternshipWatch has only just found it (a new keyword, or a
+feed that lists it late). The website doesn't show it either, so every
+emailed posting also appears on the Opportunities page. Postings without a
+posting date count as posted when they were found.
+
 **Location filter:** besides the `allow` terms, a Canadian province code after
 a place counts as Canada ("Markham, ON", "Longueuil, QC"). The codes are
 matched case-sensitively, so an "on" inside ordinary text doesn't count.

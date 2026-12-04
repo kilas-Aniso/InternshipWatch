@@ -41,7 +41,7 @@ net, not the goal; the website and Phase 3 are the bigger-scale version. See
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
 
-**Health check (2026-12-04):** 593 tests pass. **(2026-12-02):** 581 tests pass, and CI and the website deploy
+**Health check (2026-12-04):** 595 tests pass. **(2026-12-02):** 581 tests pass, and CI and the website deploy
 are green. All 12 enabled boards and both feeds respond, and the live site
 shows no JS or HTTP errors.
 
@@ -109,6 +109,8 @@ run_check():
                     answered (seen_groups table), in a non-empty DB: its backlog is
                     recorded and published, not emailed (no 100+ job alert when a
                     company is added); a board that answered empty still alerts
+   old postings   → posted before the website's window (feed.max_posted_age_days, 21 d):
+                    recorded, not emailed, so every email is also on the website
    notifier/email.py → one alert to the owner; if it sends, one separate
                     email per subscriber (unsubscribe link)
    record jobs in SQLite (only after the alert succeeds, or alerts are off)
@@ -227,7 +229,7 @@ internshipwatch/
 ├── deploy/                 # Fly, Docker, systemd, GitHub token, subscriber guides
 ├── Dockerfile  docker-compose.yml  fly.toml  .env.example
 ├── .github/workflows/      # ci.yml, deploy-website.yml
-└── tests/                  # 593 offline tests; tests/integration = live (opt-in)
+└── tests/                  # 595 offline tests; tests/integration = live (opt-in)
 ```
 
 ---
@@ -256,6 +258,7 @@ def matches_location(location, allow, block, keep_unmatched) -> bool
 def collect_matching_jobs(config, status=None, include_feeds=True) -> list[Job]
 def run_check(config, notifier, include_feeds=True) -> list[Job]
 def feeds_interval_seconds(config) -> float; def feeds_due(last_run, now, every_seconds) -> bool
+# monitor/feed.py: def posted_before_window(config, job, now=None) -> bool   # older than the site's window
 class CheckStatus   # answered source groups + failed sources; .degraded if > half failed
 # scraper/base.py: FetchFailed(list) = an empty result that means "this source failed"
 # monitor/feed.py
@@ -429,6 +432,16 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
     - Quiet start per board (`seen_groups`), so adding a company emails no backlog.
     - Title keywords for bank, research and French postings: summer student,
       summer analyst, student researcher, stagiaire, PEY, work term.
+    - Deployed as release v16 (2026-12-04 06:09 UTC).
+13. **Emails match the website (2026-12-04):**
+    - Emailed postings were missing from the site: the site lists only postings
+      from the last 3 weeks, but emails went out for anything not seen before,
+      however old. v16's new keywords emailed Google Student Researcher (posted
+      Sep 14) and Goldman Sachs Summer Analyst (Aug 20), which the site drops.
+    - Now a posting older than the window is recorded without an email.
+    - Other emailed-but-missing cases are expected: postings that later close
+      (Shopify Software Engineer Intern, gone from the feeds), and US-only
+      remote postings emailed before v15 (Environmental Defense Fund).
 
 ## Phase 3: hosted multi-user version (after the main goal)
 
