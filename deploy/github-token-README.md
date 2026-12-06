@@ -15,7 +15,7 @@ write to **every** repository you own.
    (Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token).
 2. **Token name:** `InternshipWatch worker`
 3. **Expiration:** 1 year (put a reminder in your calendar to renew it).
-4. **Repository access:** *Only select repositories* → `kilas-Aniso/internshipwatch`
+4. **Repository access:** *Only select repositories* → `kilas-Aniso/InternshipWatch`
 5. **Permissions → Repository permissions → Contents:** *Read and write*.
    Leave everything else as *No access*. GitHub adds *Metadata: Read-only*
    automatically.
@@ -42,7 +42,7 @@ After the next check that finds new jobs:
 
 ```bash
 flyctl logs -a internshipwatch-worker | grep -i "job feed"
-# Published job feed to GitHub (kilas-Aniso/internshipwatch, 50 entries)
+# Published job feed to GitHub (kilas-Aniso/InternshipWatch, 50 entries)
 ```
 
 A commit "chore: update job feed (+N)" appears on `main`, the **Deploy

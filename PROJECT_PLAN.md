@@ -21,14 +21,14 @@ net, not the goal; the website and Phase 3 are the bigger-scale version. See
 
 **Live right now:**
 
-- Website: https://kilas-aniso.github.io/internshipwatch/
+- Website: https://kilas-aniso.github.io/InternshipWatch/
   - Homepage: hero, the 5 newest postings, email-alert signup.
-  - [Opportunities](https://kilas-aniso.github.io/internshipwatch/opportunities.html):
+  - [Opportunities](https://kilas-aniso.github.io/InternshipWatch/opportunities.html):
     a table of every open internship posted in the last 3 weeks
     (64 on 2026-12-04, after release v15 shipped the 3-week window and the
     US-only remote and past-term filters).
 - Worker: Fly.io app `internshipwatch-worker` (Toronto), one machine.
-- Repo: https://github.com/kilas-Aniso/internshipwatch (branch `main`, public).
+- Repo: https://github.com/kilas-Aniso/InternshipWatch (branch `main`, public).
 
 **First things to do when you come back:**
 
@@ -176,7 +176,7 @@ the worker's feed commits.
 | Worker | Fly.io `internshipwatch-worker`, region `yyz` | 1 × shared-cpu-1x / 512 MB, `python main.py --metrics` (`/health` and `/metrics` on 9091, private; `/health` is 503 when no check finished for 3 intervals (45 min), and a watchdog then exits; restart policy `always`); deploy with `flyctl deploy --ha=false` |
 | Database | Fly volume `internshipwatch_data` at `/app/data` | `INTERNSHIPWATCH_DB_PATH=/app/data/internshipwatch.db`, `INTERNSHIPWATCH_FEED_PATH=/app/data/jobs.json`; 1 GB, daily snapshots |
 | Secrets (`fly secrets`) | never in repo or image | `INTERNSHIPWATCH_EMAIL_PASSWORD` (16-letter Gmail App Password), `INTERNSHIPWATCH_EMAIL_SENDER`, `INTERNSHIPWATCH_EMAIL_RECIPIENTS`, `GITHUB_TOKEN` (fine-grained, this repo only, Contents read/write), `INTERNSHIPWATCH_SUBSCRIBERS` (comma-separated signups) |
-| Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/internshipwatch/ |
+| Website | GitHub Pages (source: GitHub Actions) | https://kilas-aniso.github.io/InternshipWatch/ |
 | Signups | Formspree form `mnpdezwp` | Formspree emails the owner each signup; the owner copies it into `INTERNSHIPWATCH_SUBSCRIBERS` |
 | CI | `.github/workflows/ci.yml` | Offline tests on Python 3.11, plus a Docker build that checks the image has no secrets and runs tests, Chromium and `/health` inside it. Ignores pushes that only change `jobs.json`; can be run by hand (`workflow_dispatch`) |
 
@@ -327,7 +327,7 @@ sources:
   community: true       # + community_url
 schedule:   {interval_minutes: 15, feeds_interval_minutes: 60, run_on_start: true, check_timeout_minutes: 10}
 feed:       {enabled: true, path: website/jobs.json, max_entries: 1000, max_age_days: 21,
-             github_repo: kilas-Aniso/internshipwatch, github_path: website/jobs.json, github_branch: main}
+             github_repo: kilas-Aniso/InternshipWatch, github_path: website/jobs.json, github_branch: main}
 storage:    {db_path: internshipwatch.db}
 request_timeout: 15
 email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "", password: "", recipients: []}

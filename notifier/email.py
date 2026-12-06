@@ -30,7 +30,7 @@ DEFAULT_SMTP_PORT = 587
 SMTP_TIMEOUT = 30
 PASSWORD_ENV_VAR = "INTERNSHIPWATCH_EMAIL_PASSWORD"
 SUBSCRIBERS_ENV_VAR = "INTERNSHIPWATCH_SUBSCRIBERS"
-SITE_URL = "https://kilas-aniso.github.io/internshipwatch/"
+SITE_URL = "https://kilas-aniso.github.io/InternshipWatch/"
 # Gmail allows roughly 500 recipients a day from a personal account; stay well under.
 MAX_SUBSCRIBER_EMAILS_PER_SEND = 400
 _EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")

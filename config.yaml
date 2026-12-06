@@ -183,7 +183,7 @@ feed:
   max_entries: 1000
   max_age_days: 21          # grace period for postings whose source failed to load
   max_posted_age_days: 21   # only list postings published in the last 3 weeks
-  github_repo: kilas-Aniso/internshipwatch
+  github_repo: kilas-Aniso/InternshipWatch
   github_path: website/jobs.json
   github_branch: main
 
