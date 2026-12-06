@@ -72,7 +72,7 @@
 [x] Create Fly.io account, volume and secrets; fly deploy --ha=false — User — Done
 [x] Final check: 397 tests pass locally; CI green (tests + Docker image); all deploy files present — QA Engineer — Done
 [x] Create Formspree account and replace FORMSPREE_PLACEHOLDER with the form ID — User — Done
-[x] Re-run "Deploy website" workflow after enabling Pages — User — Done (live at https://kilas-aniso.github.io/internshipwatch)
+[x] Re-run "Deploy website" workflow after enabling Pages — User — Done (live at https://kilas-aniso.github.io/InternshipWatch)
 
 ## Live deployment (done manually on 2026-12-02)
 
@@ -81,7 +81,7 @@
 [x] Email secrets set with fly secrets (password, sender, recipients) — User — Done
 [x] Worker deployed: one machine running, /health check passing — User — Done
 [x] Check interval changed to 20 minutes (schedule.interval_minutes in config.yaml) — User — Done
-[x] GitHub Pages source set to GitHub Actions; site live at https://kilas-aniso.github.io/internshipwatch — User — Done
+[x] GitHub Pages source set to GitHub Actions; site live at https://kilas-aniso.github.io/InternshipWatch — User — Done
 [x] Formspree form mnpdezwp connected to the waitlist form — User — Done
 [x] flyctl installed locally (~/.fly/bin/flyctl, on PATH via ~/.bashrc) and logged in — User — Done
 [x] Fix email on Fly: the stored password is 13 characters, Gmail rejects it; set a 16-letter Gmail App Password with fly secrets set — User — Done
@@ -190,6 +190,7 @@
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
 [ ] Find more Canadian company boards: Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco and Khan Academy list 0 Canada/remote internships right now — Backend Engineer — Open
 [x] Lever has no enabled company, so the Lever filter was always 0: source pills with no postings are now hidden — Frontend — Done
+[x] Repo renamed to InternshipWatch; site moved to https://kilas-aniso.github.io/InternshipWatch/ (old lowercase path 404s), so every site/repo URL, the email SITE_URL and feed.github_repo now use the new name; worker needs a redeploy for email links — DevOps Engineer — Done
 [ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Open
 [ ] Workday banks (RBC, TD, Scotiabank, BMO): Cloudflare bot check; find a sanctioned data source (their postings come via the community repo meanwhile) — Product Manager — Open
 [ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
