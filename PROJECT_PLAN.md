@@ -40,8 +40,13 @@ net, not the goal; the website and Phase 3 are the bigger-scale version. See
 4. Check the Formspree inbox for new alert signups, then add them to the
    `INTERNSHIPWATCH_SUBSCRIBERS` Fly secret (see
    [deploy/subscribers-README.md](deploy/subscribers-README.md)).
+5. **Committed but not deployed (2026-12-08):** the redesigned alert email
+   (`notifier/render.py`, plus `tzdata` in requirements.txt). Deploy it with
+   `flyctl deploy --ha=false`. Before you deploy, check that it is not
+   already live: a new alert should have the subject
+   "💼 N new internships: …".
 
-**Health check (2026-12-04):** 595 tests pass. **(2026-12-02):** 581 tests pass, and CI and the website deploy
+**Health check (2026-12-08):** 612 tests pass. **(2026-12-04):** 595 tests pass. **(2026-12-02):** 581 tests pass, and CI and the website deploy
 are green. All 12 enabled boards and both feeds respond, and the live site
 shows no JS or HTTP errors.
 
@@ -112,7 +117,8 @@ run_check():
    old postings   → posted before the website's window (feed.max_posted_age_days, 21 d):
                     recorded, not emailed, so every email is also on the website
    notifier/email.py → one alert to the owner; if it sends, one separate
-                    email per subscriber (unsubscribe link)
+                    email per subscriber (unsubscribe link); the email itself
+                    is built by notifier/render.py
    record jobs in SQLite (only after the alert succeeds, or alerts are off)
    monitor/feed.py → sync jobs.json with what is open (add new and missing
                     open postings, remove closed ones, fill posting dates);
@@ -223,7 +229,9 @@ internshipwatch/
 │   ├── feed.py             # jobs.json: merge, open/closed sync, GitHub publish
 │   └── health.py           # /health and /metrics server, stale detection, watchdog
 ├── storage/db.py           # SQLite jobs table, key + fingerprint dedupe
-├── notifier/email.py       # owner alert + per-subscriber emails
+├── notifier/email.py       # SMTP: owner alert + per-subscriber emails
+├── notifier/render.py      # email subject, HTML cards (Gmail-safe tables), text part
+├── notifier/preview.py     # python -m notifier.preview → email_preview.html (sample data)
 ├── website/                # GitHub Pages site (see above)
 ├── api/                    # Phase 3 FastAPI skeleton (/health only)
 ├── deploy/                 # Fly, Docker, systemd, GitHub token, subscriber guides
@@ -273,6 +281,8 @@ class JobDatabase: job_exists, insert_job, filter_new_jobs, count, sources, sour
 # tables: jobs; seen_groups(group_key, first_seen) = every board/feed that has answered a check
 # notifier/email.py
 class EmailNotifier: from_config, build_message, send_alert, send_to_subscribers
+# notifier/render.py (postings = Job objects or dicts with company, title, location, url)
+render_subject, render_html, render_text, build_email, tags_for, preview_text
 ```
 
 **Ids:** `ashby:<org>:<id>`, `workday:<tenant>:<slug>[:<req>]`,
@@ -418,6 +428,19 @@ email:      {enabled: true, smtp_host: smtp.gmail.com, smtp_port: 587, sender: "
       matches left closes its postings, and a degraded check closes nothing.
     - `/health` returns 503 when stuck; a watchdog exits so Fly restarts it.
     - 512 MB and `[[restart]] policy = "always"` in `fly.toml`.
+
+11. **Alert email redesign (2026-12-08):**
+    - The subject reads `💼 N new internships: A, B, C +more`, and From reads "InternshipWatch <sender>".
+    - A hidden preview line lists the first 4 companies.
+    - The layout uses Gmail-safe tables with inline styles: a dark header, a
+      summary strip, and one card per company (most postings first) with
+      tags and Apply buttons.
+    - The footer phrase "Sent by InternshipWatch · filed under Jobs/Job
+      Alerts" must stay exactly as is, because the owner's Gmail filter
+      matches on it. Subscriber copies show the unsubscribe footer instead.
+    - Only http(s) links are rendered.
+    - `tzdata` was added so the date shown is Toronto's.
+    - Preview with `python -m notifier.preview`. Scraping and detection are unchanged.
     - Check interval changed from 20 to 60 minutes (site copy updated to "every hour").
 11. **3-week window and website QA fixes (2026-12-02):**
     - Feed keeps only postings from the last 3 weeks (`feed.max_posted_age_days`).

@@ -49,3 +49,7 @@ data/
 
 # Personal settings (email address etc.)
 config.local.yaml
+
+# Email preview (python -m notifier.preview)
+email_preview.html
+email_preview.eml

@@ -198,48 +198,22 @@ def test_from_config_drops_none_recipients():
 # --------------------------------------------------------------------------- #
 
 
-def test_subject_singular(notifier, make_job):
-    """One job uses the singular noun."""
+def test_build_message_uses_renderer(notifier, make_job):
+    """Subject, sender name, recipients and both parts come from notifier/render.py."""
     msg = notifier.build_message([make_job()])
-    assert msg["Subject"] == "InternshipWatch: 1 new internship posting"
-    assert "found 1 new internship posting." in _text(msg)
-
-
-@pytest.mark.parametrize("n", [0, 2, 5])
-def test_subject_plural(notifier, make_job, n):
-    """Zero or several jobs use the plural noun."""
-    msg = notifier.build_message([make_job(job_id=str(i)) for i in range(n)])
-    assert msg["Subject"] == f"InternshipWatch: {n} new internship postings"
-
-
-def test_headers_and_structure(notifier, make_job):
-    """From/To headers are set and the message is multipart/alternative text+html."""
-    msg = notifier.build_message([make_job()])
-    assert msg["From"] == "bot@test.com"
+    assert msg["Subject"] == "💼 1 new internship: Acme"
+    assert msg["From"] == "InternshipWatch <bot@test.com>"
     assert msg["To"] == "a@test.com, b@test.com"
     assert msg.get_content_type() == "multipart/alternative"
     assert [p.get_content_type() for p in msg.iter_parts()] == ["text/plain", "text/html"]
 
 
-def test_text_body_groups_by_company(notifier, make_job):
-    """The text body groups jobs by company in first-seen order, with location and link."""
-    jobs = [
-        make_job(job_id="1", company="Beta", title="Intern A", location="Toronto",
-                 url="https://b/1"),
-        make_job(job_id="2", company="Alpha", title="Intern B", location="", url="https://a/2"),
-        make_job(job_id="3", company="Beta", title="Intern C", location="NYC", url="https://b/3"),
-    ]
-    text = _text(notifier.build_message(jobs))
-    assert text.index("Beta (2)") < text.index("Alpha (1)")
-    lines = text.splitlines()
-    beta = lines.index("Beta (2)")
-    assert lines[beta + 1] == "-" * len("Beta (2)")
-    alpha = lines.index("Alpha (1)")
-    assert lines[alpha + 1] == "-" * len("Alpha (1)")
-    assert "* Intern A\n  Location: Toronto\n  Link: https://b/1" in text
-    # No location line for a job with empty location.
-    assert "* Intern B\n  Link: https://a/2" in text
-    assert text.rstrip().endswith("-- InternshipWatch")
+def test_owner_footer_phrase_in_both_parts(notifier, make_job):
+    """The exact phrase the owner's Gmail filter matches on is in both parts."""
+    msg = notifier.build_message([make_job()])
+    phrase = "Sent by InternshipWatch · filed under Jobs/Job Alerts"
+    assert phrase in _text(msg)
+    assert phrase in _html(msg)
 
 
 def test_html_escapes_all_fields(notifier, make_job):
@@ -253,24 +227,18 @@ def test_html_escapes_all_fields(notifier, make_job):
     body = _html(notifier.build_message([job]))
     assert "<script>" not in body
     assert "<img" not in body
-    assert "&lt;script&gt;alert(1)&lt;/script&gt; (1)" in body
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
     assert "Intern &lt;b&gt;&quot;bold&quot;&lt;/b&gt; &amp; co" in body
-    assert "&mdash; &lt;img src=x onerror=y&gt;" in body
+    assert "📍 &lt;img src=x onerror=y&gt;" in body
     assert 'href="https://x/?a=1&amp;b=&quot;2&quot;&gt;&lt;script&gt;"' in body
-
-
-def test_html_omits_location_when_empty(notifier, make_job):
-    """No em-dash location suffix is rendered when location is empty."""
-    body = _html(notifier.build_message([make_job(location="")]))
-    assert "&mdash;" not in body
-    assert "<strong>1</strong>" in body
 
 
 def test_unicode_content(notifier, make_job):
     """Non-ASCII job fields survive in both parts."""
     msg = notifier.build_message([make_job(company="Société", title="Stagiaire — été", location="Montréal")])
-    assert "Stagiaire — été" in _text(msg)
-    assert "Société (1)" in _html(msg)
+    assert "Stagiaire — été | Montréal" in _text(msg)
+    assert "Société" in _html(msg)
+    assert msg["Subject"] == "💼 1 new internship: Société"
 
 
 # --------------------------------------------------------------------------- #
@@ -302,7 +270,7 @@ def test_send_alert_success_sequence(notifier, smtp, make_job, caplog):
     assert isinstance(starttls_ctx, ssl.SSLContext)
     session.login.assert_called_once_with("bot@test.com", SECRET)
     sent = session.send_message.call_args.args[0]
-    assert sent["Subject"] == "InternshipWatch: 2 new internship postings"
+    assert sent["Subject"] == "💼 2 new internships: Acme"
     assert sent["To"] == "a@test.com, b@test.com"
 
     assert "Sent InternshipWatch alert for 2 job(s) to 2 recipient(s)" in caplog.text

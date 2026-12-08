@@ -43,10 +43,17 @@ parallel** (up to 8 at a time), then does the following for each one:
    title and location, lowercased with punctuation removed, so the same
    posting seen through two sources alerts only once, while one role posted
    in several cities still alerts for each city.
-4. **Sends one email alert** listing every new job, grouped by company, with
-   title, location (when known) and link. It uses SMTP with STARTTLS (Gmail
-   by default). Jobs are recorded only after the email is sent, so a failed
-   send is retried on the next check.
+4. **Sends one email alert** (`notifier/render.py`), from "InternshipWatch",
+   with the subject `💼 N new internships: <top 3 companies> +more`. Each
+   company gets a card, with the companies that have the most postings first.
+   Each posting shows its title, 📍 location, tags (Co-op / Stage (FR) / Intern,
+   the term such as Summer 2027, and Remote) and an Apply button. A plain-text
+   part is included, and the footer reads "Sent by InternshipWatch · filed
+   under Jobs/Job Alerts" (for a Gmail filter). Preview it with sample data,
+   without sending: `python -m notifier.preview`, then open
+   `email_preview.html`. It uses SMTP with STARTTLS (Gmail by default). Jobs
+   are recorded only after the email is sent, so a failed send is retried on
+   the next check.
 
 If one company's page fails (network error, bad URL, parse failure), the
 error is logged and the remaining companies are still checked.
