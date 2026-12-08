@@ -16,9 +16,10 @@ import os
 import re
 import smtplib
 import ssl
-from collections import OrderedDict
 from email.message import EmailMessage
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any
+
+from notifier.render import build_email
 
 if TYPE_CHECKING:
     from scraper.base import Job
@@ -159,11 +160,11 @@ class EmailNotifier:
         return cls(smtp_host, smtp_port, sender, password, recipients, subscribers)
 
     def build_message(self, jobs: list[Job]) -> EmailMessage:
-        """Build the alert email for the given jobs.
+        """Build the owner's alert email for the given jobs.
 
-        The message has a plain-text body and an HTML alternative, both
-        grouping jobs by company and listing title, location (if known) and
-        link. All job fields are HTML-escaped in the HTML part.
+        Rendering (subject, HTML card layout, plain-text part) lives in
+        ``notifier/render.py``; the footer carries the phrase the owner's
+        Gmail filter matches on.
 
         Args:
             jobs: New job postings to include.
@@ -171,18 +172,7 @@ class EmailNotifier:
         Returns:
             The ready-to-send ``EmailMessage``.
         """
-        count = len(jobs)
-        noun = "posting" if count == 1 else "postings"
-
-        msg = EmailMessage()
-        msg["Subject"] = f"InternshipWatch: {count} new internship {noun}"
-        msg["From"] = self.sender
-        msg["To"] = ", ".join(self.recipients)
-
-        grouped = _group_by_company(jobs)
-        msg.set_content(_render_text(count, noun, grouped))
-        msg.add_alternative(_render_html(count, noun, grouped), subtype="html")
-        return msg
+        return build_email(jobs, sender=self.sender, recipients=self.recipients)
 
     def unsubscribe_mailto(self) -> str:
         """``mailto:`` link that asks the sender to remove the subscriber."""
@@ -191,28 +181,24 @@ class EmailNotifier:
     def build_subscriber_message(self, jobs: list[Job], recipient: str) -> EmailMessage:
         """Build one subscriber's copy of the alert.
 
-        Addressed to that subscriber only (no other addresses are visible),
-        with a ``List-Unsubscribe`` header (Gmail shows an Unsubscribe button)
-        and an unsubscribe line in the body.
+        Same design as the owner's alert, addressed to that subscriber only
+        (no other addresses are visible), with a ``List-Unsubscribe`` header
+        (Gmail shows an Unsubscribe button) and an unsubscribe footer in place
+        of the owner's Gmail-filter phrase.
         """
-        count = len(jobs)
-        noun = "posting" if count == 1 else "postings"
-        msg = EmailMessage()
-        msg["Subject"] = f"InternshipWatch: {count} new internship {noun}"
-        msg["From"] = f"InternshipWatch <{self.sender}>"
-        msg["To"] = recipient
-        msg["List-Unsubscribe"] = f"<{self.unsubscribe_mailto()}>"
-        grouped = _group_by_company(jobs)
+        unsubscribe = self.unsubscribe_mailto()
         footer_text = (
-            f"You're getting this because you signed up at {SITE_URL}\n"
+            f"Sent by InternshipWatch. You're getting this because you signed up at {SITE_URL}\n"
             "To unsubscribe, reply with \"unsubscribe\" or use the Unsubscribe link in your email app."
         )
         footer_html = (
-            f"You're getting this because you signed up at <a href=\"{SITE_URL}\">InternshipWatch</a>. "
-            f"<a href=\"{html.escape(self.unsubscribe_mailto())}\">Unsubscribe</a>"
+            "Sent by InternshipWatch. You're getting this because you signed up at "
+            f"<a href=\"{SITE_URL}\" style=\"color:#6b7280;\">InternshipWatch</a>.<br>"
+            f"<a href=\"{html.escape(unsubscribe)}\" style=\"color:#6b7280;\">Unsubscribe</a>"
         )
-        msg.set_content(_render_text(count, noun, grouped, footer=footer_text))
-        msg.add_alternative(_render_html(count, noun, grouped, footer=footer_html), subtype="html")
+        msg = build_email(jobs, sender=self.sender, recipients=[recipient],
+                          footer_text=footer_text, footer_html=footer_html)
+        msg["List-Unsubscribe"] = f"<{unsubscribe}>"
         return msg
 
     def send_to_subscribers(self, jobs: list[Job], subscribers: list[str] | None = None) -> int:
@@ -307,55 +293,3 @@ class EmailNotifier:
             len(jobs), len(self.recipients),
         )
         return True
-
-
-def _group_by_company(jobs: Iterable[Job]) -> "OrderedDict[str, list[Job]]":
-    """Group jobs by company, preserving first-seen order."""
-    grouped: OrderedDict[str, list[Job]] = OrderedDict()
-    for job in jobs:
-        grouped.setdefault(job.company, []).append(job)
-    return grouped
-
-
-def _render_text(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]",
-                 footer: str | None = None) -> str:
-    """Render the plain-text body (``footer`` is appended after the signature)."""
-    lines = [f"InternshipWatch found {count} new internship {noun}.", ""]
-    for company, company_jobs in grouped.items():
-        lines.append(f"{company} ({len(company_jobs)})")
-        lines.append("-" * (len(company) + len(str(len(company_jobs))) + 3))
-        for job in company_jobs:
-            lines.append(f"* {job.title}")
-            if job.location:
-                lines.append(f"  Location: {job.location}")
-            lines.append(f"  Link: {job.url}")
-        lines.append("")
-    lines.append("-- InternshipWatch")
-    if footer:
-        lines += ["", footer]
-    return "\n".join(lines) + "\n"
-
-
-def _render_html(count: int, noun: str, grouped: "OrderedDict[str, list[Job]]",
-                 footer: str | None = None) -> str:
-    """Render the HTML body, escaping every job field (``footer`` is trusted HTML)."""
-    esc = html.escape
-    parts = [
-        "<!DOCTYPE html>",
-        "<html><body style=\"font-family: Arial, sans-serif;\">",
-        f"<p>InternshipWatch found <strong>{count}</strong> new internship {noun}.</p>",
-    ]
-    for company, company_jobs in grouped.items():
-        parts.append(f"<h3>{esc(company)} ({len(company_jobs)})</h3>")
-        parts.append("<ul>")
-        for job in company_jobs:
-            item = f"<a href=\"{esc(job.url)}\">{esc(job.title)}</a>"
-            if job.location:
-                item += f" &mdash; {esc(job.location)}"
-            parts.append(f"<li>{item}</li>")
-        parts.append("</ul>")
-    parts.append("<p style=\"color: #888;\">-- InternshipWatch</p>")
-    if footer:
-        parts.append(f"<p style=\"color: #888; font-size: 12px;\">{footer}</p>")
-    parts.append("</body></html>")
-    return "\n".join(parts) + "\n"

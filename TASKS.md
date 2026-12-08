@@ -185,7 +185,17 @@
 [ ] Record alert delay per source (alert time minus posting date) in /metrics — Backend Engineer — Open
 [ ] Optional: phone push notifications next to email — Platform Engineer — Open
 
+## Alert email redesign (2026-12-08)
+
+[x] notifier/render.py: render_subject/render_html/render_text/build_email; card layout, tags, hidden preview text, Gmail-safe tables, escaped fields, http(s)-only links — Frontend — Done
+[x] notifier/email.py uses the renderer; From "InternshipWatch <sender>"; subscriber copies keep List-Unsubscribe and an unsubscribe footer — Backend Engineer — Done
+[x] Preview: python -m notifier.preview writes email_preview.html (gitignored) from sample postings — Frontend — Done
+[x] tzdata in requirements.txt so the email date is Toronto time in the slim image — DevOps Engineer — Done
+[x] Tests: tests/unit/test_render.py (22 tests) + updated notifier/subscriber/integration tests; 612 pass — QA Engineer — Done
+
 ## Pending / open (start here)
+
+[ ] Deploy the alert email redesign (flyctl deploy --ha=false), then check the next alert in Gmail and that the Jobs/Job Alerts filter still catches it — User — Open
 
 [ ] Add website signups to the INTERNSHIPWATCH_SUBSCRIBERS Fly secret (deploy/subscribers-README.md) — User — Ongoing until Phase 3
 [ ] Find more Canadian company boards: Harvey, StackAdapt, Mercury, Wealthsimple, Hootsuite, Lightspeed, Klue, Float, Clearco and Khan Academy list 0 Canada/remote internships right now — Backend Engineer — Open

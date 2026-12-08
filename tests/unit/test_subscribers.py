@@ -89,7 +89,8 @@ def test_subscriber_message_has_unsubscribe(smtp):
     html_body = m.get_body(preferencelist=("html",)).get_content()
     assert "unsubscribe" in text.lower() and "Unsubscribe</a>" in html_body
     assert "ML Intern &lt;b&gt;" in html_body
-    assert m["Subject"] == "InternshipWatch: 2 new internship postings"
+    assert m["Subject"].startswith("💼 2 new internships: ")
+    assert "filed under Jobs/Job Alerts" not in html_body
 
 
 def test_owner_is_not_emailed_twice(smtp):

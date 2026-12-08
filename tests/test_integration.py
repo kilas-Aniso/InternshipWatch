@@ -102,7 +102,7 @@ def test_full_run_end_to_end(config_file, tmp_path):
 
         msgs = sent_messages(smtp)
         assert len(msgs) == 1
-        assert msgs[0]["Subject"] == "InternshipWatch: 3 new internship postings"
+        assert msgs[0]["Subject"].startswith("💼 3 new internships: ")
         body = msgs[0].get_body(("plain",)).get_content()
         for expected in ("Software Engineering Intern", "ML Co-op (Fall)",
                          "Data Science Internship"):
@@ -137,7 +137,7 @@ def test_only_new_postings_are_alerted(config_file):
 
         msgs = sent_messages(smtp)
         assert len(msgs) == 1
-        assert msgs[0]["Subject"] == "InternshipWatch: 1 new internship posting"
+        assert msgs[0]["Subject"].startswith("💼 1 new internship: ")
         assert "Product Design Intern" in msgs[0].get_body(("plain",)).get_content()
 
 
@@ -164,7 +164,7 @@ def test_failed_email_is_retried_on_next_run(config_file):
         assert main.main(["--config", str(config_file), "--once"]) == 0
         msgs = sent_messages(smtp)
     assert len(msgs) == 1
-    assert msgs[0]["Subject"] == "InternshipWatch: 3 new internship postings"
+    assert msgs[0]["Subject"].startswith("💼 3 new internships: ")
 
 
 def test_no_email_flag_skips_smtp_even_without_credentials(tmp_path):

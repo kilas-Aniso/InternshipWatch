@@ -3,6 +3,7 @@ requests>=2.31,<3
 beautifulsoup4>=4.12,<5
 APScheduler>=3.10,<4
 PyYAML>=6.0,<7
+tzdata>=2024.1  # timezone data for zoneinfo (slim images have none)
 
 # Optional: Workday boards (also run: playwright install chromium)
 playwright>=1.40
