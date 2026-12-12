@@ -157,7 +157,7 @@ and accents and works on whole words.
 |---|---|
 | Empty or unknown | **Kept** (some postings leave it blank) |
 | Contains a Canadian `allow` term (a city or province, `canada`) or a province code ("Markham, ON") | **Kept**, e.g. "Toronto, ON", "Toronto, ON; Remote in USA" |
-| `remote` or `anywhere`, but only in the US ("USA", "United States", "US", or a `block` city) | **Skipped**, e.g. "Remote in USA", "New York or Remote". Canadian students usually can't take these |
+| `remote` or `anywhere`, but only in the US ("USA", "United States", "US", or a `block` city) | **Skipped**, e.g. "Remote in USA", "New York or Remote". these can't be taken from Canada |
 | Any other `remote` or `anywhere` | **Kept**, e.g. "Remote", "Remote, Canada", "Remote, EMEA" |
 | Contains a `block` term: a US city (New York, San Francisco, Seattle, ...) | **Skipped**, e.g. "New York, NY", "San Francisco (Hybrid)" |
 | Anything else | **Skipped**, e.g. "London", "Singapore". Set `keep_unmatched: true` to keep these |
