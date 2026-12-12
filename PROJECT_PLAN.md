@@ -167,9 +167,13 @@ the found date with a `*`.
 | `assets/site.css` | All styles. Navy `#080B1A`, indigo `#4F5FEA` (white text 5.05:1), lavender `#A5AFFF`, dim `#7C83AB` (≥4.8:1); Space Grotesk + Inter; tap targets ≥24px |
 | `jobs.json` | **Written by the worker; never edit it by hand.** Fields: title, company, location, url, source, posted_at, found_at |
 | `internships.html` | Redirects to opportunities.html (old links) |
-| `404.html` | "Page not found" page with links to Opportunities and the homepage (absolute `/internshipwatch/` paths) |
+| `404.html` | "Page not found" page with links to Opportunities and the homepage (absolute `/InternshipWatch/` paths); a wrong-case address such as `/InternshipWatch/Opportunities.html` redirects to the lowercase file |
 
-Links are relative because Pages serves the site under `/internshipwatch/`.
+Links are relative because Pages serves the site under `/InternshipWatch/`.
+That path is case-sensitive, so the separate repo
+[kilas-aniso.github.io](https://github.com/kilas-Aniso/kilas-aniso.github.io)
+holds a `404.html` that redirects `/internshipwatch/...` (any case) to
+`/InternshipWatch/...`.
 `deploy-website.yml` deploys on every push that touches `website/`, including
 the worker's feed commits.
 
