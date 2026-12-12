@@ -8,22 +8,34 @@
 <meta name="theme-color" content="#080B1A">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080B1A'/%3E%3Cpath d='M16 5.5a1.75 1.75 0 0 1 1.75 1.75v.55A7 7 0 0 1 23 14.6v4.4l2.1 3.3a1 1 0 0 1-.85 1.53H7.75a1 1 0 0 1-.85-1.53L9 19v-4.4a7 7 0 0 1 5.25-6.8v-.55A1.75 1.75 0 0 1 16 5.5Z' fill='%235B6BF8'/%3E%3Cpath d='M13 25.2h6a3 3 0 0 1-6 0Z' fill='%23A5AFFF'/%3E%3C/svg%3E">
 <!-- GitHub Pages serves this for every unknown URL, at that URL, so all links are absolute. -->
+<script>
+// Every file on this site has a lowercase name, so a wrong-case URL such as
+// /InternshipWatch/Opportunities.html is sent to the lowercase file. The
+// /internshipwatch/ prefix itself is redirected by the kilas-aniso.github.io repo.
+(function () {
+  var base = "/InternshipWatch";
+  var p = location.pathname;
+  if (p.slice(0, base.length).toLowerCase() !== base.toLowerCase()) return;
+  var target = base + p.slice(base.length).toLowerCase();
+  if (target !== p) location.replace(target + location.search + location.hash);
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/internshipwatch/assets/site.css">
+<link rel="stylesheet" href="/InternshipWatch/assets/site.css">
 </head>
 <body>
 <header>
   <div class="wrap">
     <nav aria-label="Main">
-      <a class="logo" href="/internshipwatch/" aria-label="InternshipWatch home">
+      <a class="logo" href="/InternshipWatch/" aria-label="InternshipWatch home">
         <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a1.4 1.4 0 0 1 1.4 1.4v.47A5.6 5.6 0 0 1 17.6 9.8v3.6l1.72 2.68a.8.8 0 0 1-.67 1.23H5.35a.8.8 0 0 1-.67-1.23L6.4 13.4V9.8a5.6 5.6 0 0 1 4.2-5.43V3.9A1.4 1.4 0 0 1 12 2.5Z" fill="#5B6BF8"/><path d="M9.6 18.7h4.8a2.4 2.4 0 0 1-4.8 0Z" fill="#A5AFFF"/></svg>
         <span class="logo-text">InternshipWatch</span>
       </a>
       <ul class="nav-links">
-        <li><a class="nav-link" href="/internshipwatch/opportunities.html">Opportunities</a></li>
-        <li><a class="btn btn-primary btn-sm" href="/internshipwatch/#signup"><span><span class="hide-sm">Get </span>Alerts</span></a></li>
+        <li><a class="nav-link" href="/InternshipWatch/opportunities.html">Opportunities</a></li>
+        <li><a class="btn btn-primary btn-sm" href="/InternshipWatch/#signup"><span><span class="hide-sm">Get </span>Alerts</span></a></li>
       </ul>
     </nav>
   </div>
@@ -34,8 +46,8 @@
       <h1>Page not found</h1>
       <p>This page doesn't exist. It may have moved, or the link may have a typo.</p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="/internshipwatch/opportunities.html">Browse internships</a>
-        <a class="text-link" href="/internshipwatch/">Go to the homepage →</a>
+        <a class="btn btn-primary" href="/InternshipWatch/opportunities.html">Browse internships</a>
+        <a class="text-link" href="/InternshipWatch/">Go to the homepage →</a>
       </div>
     </div>
   </section>

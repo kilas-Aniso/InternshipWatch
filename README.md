@@ -477,7 +477,9 @@ missing from the feed are added back.
 
 Website signups get real alerts; see `deploy/subscribers-README.md`. It deploys to GitHub Pages automatically on
 every push to `main` that changes it (`.github/workflows/deploy-website.yml`).
-Links are relative because the site is served under `/internshipwatch/`.
+Links are relative because the site is served under `/InternshipWatch/`.
+Addresses with the wrong capitalization, such as `/internshipwatch/`, redirect
+there (via the [kilas-aniso.github.io](https://github.com/kilas-Aniso/kilas-aniso.github.io) repo and `website/404.html`).
 
 ### Live Internship Feed
 
