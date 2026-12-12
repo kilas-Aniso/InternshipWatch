@@ -7,7 +7,7 @@ Update it (with README.md and TASKS.md) whenever anything changes._
 
 ## Start here (picking the project back up)
 
-**What it is:** a monitor for Canadian CS students. A worker on Fly.io
+**What it is:** a personal internship monitor (Canada and remote roles). A worker on Fly.io
 checks company job boards every 15 minutes and two community internship
 lists every hour. It emails new Canada/Remote internships to the owner and to
 website subscribers, and publishes every open posting from the last 3 weeks

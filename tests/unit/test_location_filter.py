@@ -39,7 +39,7 @@ def test_remote_is_kept():
 
 
 def test_remote_usa_is_skipped():
-    """US-only remote roles are skipped (Canadian students usually can't take them)."""
+    """US-only remote roles are skipped (they can't be taken from Canada)."""
     assert matches_location("Remote, USA") is False
 
 

@@ -40,7 +40,7 @@ _CONTINUATION = "↳"
 _CLOSED = "🔒"
 # SimplifyJobs title markers: 🎓 advanced degree required, 🛂 no visa
 # sponsorship, 🇺🇸 US citizenship required. They're stripped from titles;
-# 🇺🇸 postings are skipped, since Canadian students can't apply.
+# 🇺🇸 postings are skipped, since they can't be taken from Canada.
 _US_CITIZENSHIP = "\U0001F1FA\U0001F1F8"
 _TITLE_MARKERS_RE = re.compile("[\U0001F393\U0001F6C2\U0001F1E6-\U0001F1FF\U0001F525\uFE0F]")
 _AGE_RE = re.compile(r"^\s*(\d+)\s*(h|d|w|mo|y)\s*$", re.IGNORECASE)

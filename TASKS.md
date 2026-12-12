@@ -202,6 +202,7 @@
 [x] Lever has no enabled company, so the Lever filter was always 0: source pills with no postings are now hidden — Frontend — Done
 [x] Repo renamed to InternshipWatch; site moved to https://kilas-aniso.github.io/InternshipWatch/ (old lowercase path 404s), so every site/repo URL, the email SITE_URL and feed.github_repo now use the new name; worker needs a redeploy for email links — DevOps Engineer — Done
 [x] Site addresses ignore capitalization: /internshipwatch/... redirects to /InternshipWatch/... (new kilas-aniso.github.io repo with a redirecting 404.html), wrong-case file names redirect to the lowercase file, and 404.html links fixed (they pointed at the dead lowercase path) — DevOps Engineer — Done
+[x] Site and docs describe InternshipWatch as a personal project, not one "for Canadian CS students" (footers, signup note, email placeholder, PROJECT_PLAN, comments) — Frontend — Done
 [ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Open
 [ ] Workday banks (RBC, TD, Scotiabank, BMO): Cloudflare bot check; find a sanctioned data source (their postings come via the community repo meanwhile) — Product Manager — Open
 [ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
