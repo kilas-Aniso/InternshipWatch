@@ -99,6 +99,24 @@
     "found_at": "2026-12-11T00:16:19Z"
   },
   {
+    "title": "Software Developer Co-op (Summer 2027)",
+    "company": "Royal Bank of Canada",
+    "location": "Montreal, QC / Calgary, AB / Toronto, ON / Vancouver, BC / Halifax, NS",
+    "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Summer-Student-Opportunities-Technology---Operations---Software-Developer--8-Months_R-0000194627",
+    "source": "community",
+    "posted_at": "2026-12-10T12:00:00Z",
+    "found_at": "2026-12-14T06:16:19Z"
+  },
+  {
+    "title": "Technology & Operations Intern (Summer 2027)",
+    "company": "Royal Bank of Canada",
+    "location": "Toronto, ON / Halifax, NS",
+    "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Summer-Student-Opportunities-Technology---Operations---Data-Specialists--4-12-months_R-0000194764",
+    "source": "community",
+    "posted_at": "2026-12-10T12:00:00Z",
+    "found_at": "2026-12-14T06:16:19Z"
+  },
+  {
     "title": "Software Analyst Intern (Winter 2027)",
     "company": "Hitachi",
     "location": "Toronto, ON",
@@ -135,15 +153,6 @@
     "found_at": "2026-12-11T01:16:19Z"
   },
   {
-    "title": "Software Developer Co-op",
-    "company": "Royal Bank of Canada",
-    "location": "Montreal, QC, Canada; Toronto, ON, Canada; Calgary, AB, Canada; Vancouver, BC, Canada; Halifax Regional Municipality, NS, Canada",
-    "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Summer-Student-Opportunities-Technology---Operations---Software-Developer--8-Months_R-0000194627?utm_source=Simplify&ref=Simplify",
-    "source": "simplify",
-    "posted_at": "2026-12-10T12:00:00Z",
-    "found_at": "2026-12-11T01:16:19Z"
-  },
-  {
     "title": "AI Integration Intern",
     "company": "Proofpoint",
     "location": "Toronto, ON, Canada",
@@ -157,15 +166,6 @@
     "company": "Royal Bank of Canada",
     "location": "Toronto, ON, Canada; Vancouver, BC, Canada",
     "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Wealth-Management-Summer-Data-Analyst--4-16-months-_R-0000194759?utm_source=Simplify&ref=Simplify",
-    "source": "simplify",
-    "posted_at": "2026-12-10T12:00:00Z",
-    "found_at": "2026-12-11T01:16:19Z"
-  },
-  {
-    "title": "Technology & Operations Intern",
-    "company": "Royal Bank of Canada",
-    "location": "Toronto, ON, Canada; Halifax Regional Municipality, NS, Canada",
-    "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Summer-Student-Opportunities-Technology---Operations---Data-Specialists--4-12-months_R-0000194764?utm_source=Simplify&ref=Simplify",
     "source": "simplify",
     "posted_at": "2026-12-10T12:00:00Z",
     "found_at": "2026-12-11T01:16:19Z"
@@ -268,6 +268,15 @@
     "source": "simplify",
     "posted_at": "2026-12-10T12:00:00Z",
     "found_at": "2026-12-11T01:16:19Z"
+  },
+  {
+    "title": "Software Developer Co-op",
+    "company": "Royal Bank of Canada",
+    "location": "Toronto, ON, Canada",
+    "url": "https://rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents/job/TORONTO-Ontario-Canada/XMLNAME-2027-Summer-Student-Opportunities-RBC-Borealis---Software-Developer--4-8-Months_R-0000194849?utm_source=Simplify&ref=Simplify",
+    "source": "simplify",
+    "posted_at": "2026-12-10T12:00:00Z",
+    "found_at": "2026-12-14T06:16:19Z"
   },
   {
     "title": "Data Analyst Intern",
