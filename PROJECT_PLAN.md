@@ -3,6 +3,9 @@
 _Last updated: 2026-12-04. This file describes the project **as it is now**.
 Update it (with README.md and TASKS.md) whenever anything changes._
 
+_Docs layout: README.md is a short overview; install/config/deploy details live in
+[docs/SETUP.md](docs/SETUP.md) and internals in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)._
+
 ---
 
 ## Start here (picking the project back up)

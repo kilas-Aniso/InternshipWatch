@@ -193,6 +193,10 @@
 [x] tzdata in requirements.txt so the email date is Toronto time in the slim image — DevOps Engineer — Done
 [x] Tests: tests/unit/test_render.py (22 tests) + updated notifier/subscriber/integration tests; 612 pass — QA Engineer — Done
 
+## Docs cleanup (2026-12-14)
+
+[x] README cut from 557 to ~60 lines (what it is, how it works, quick start, links); details moved word for word to docs/SETUP.md (install, config, usage, deploy, tests) and docs/HOW_IT_WORKS.md (scrapers, feeds, website feed, layout) — Tech Lead — Done
+
 ## Pending / open (start here)
 
 [ ] Deploy the alert email redesign (flyctl deploy --ha=false), then check the next alert in Gmail and that the Jobs/Job Alerts filter still catches it — User — Open
