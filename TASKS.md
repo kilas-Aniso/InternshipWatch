@@ -210,7 +210,7 @@
 [ ] Find public boards for Nuvei and Properly (not on Greenhouse/Lever/Ashby) — Backend Engineer — Open
 [ ] Workday banks (RBC, TD, Scotiabank, BMO): Cloudflare bot check; find a sanctioned data source (their postings come via the community repo meanwhile) — Product Manager — Open
 [x] Collapse reposts by canonical key (host + job id; Workday -1/-2 suffixes, Ashby /application), in the check, the website feed and alerts; drop "Early Career"/"New Grad" roles without intern wording (monitor/dedup.py, tests/unit/test_dedup.py) — Backend Engineer — Done
-[ ] Deploy the repost dedup to the Fly worker (feed shrinks from 135 to ~118 on its next check) — User — Open
+[x] Deploy the repost dedup to the Fly worker (feed went from 135 to 118 on the first check, 2026-12-16) — DevOps Engineer — Done
 [ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Open
 [ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Open
