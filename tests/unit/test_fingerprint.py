@@ -163,7 +163,7 @@ def test_migration_adds_nullable_fingerprint_column(tmp_path):
     _make_old_db(path)
     with JobDatabase(str(path)) as db:
         cols = [r[1] for r in db._db.execute("PRAGMA table_info(jobs)")]
-        assert cols[-1] == "fingerprint"
+        assert cols[-2:] == ["fingerprint", "canonical_key"]
         assert db._db.execute("SELECT fingerprint FROM jobs").fetchone() == (None,)
         assert db.count() == 1
         # Old rows are still recognised by key, new rows get fingerprints.

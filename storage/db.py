@@ -8,6 +8,9 @@ freshly scraped batch are new. A job counts as already seen if either:
   with every non-alphanumeric character removed (see ``make_fingerprint``).
   This catches the same posting arriving from two different sources, while
   the same title posted for different locations stays distinct.
+* its **canonical key** matches: host + job id from the URL (see
+  ``monitor.dedup.canonical_key``), so a repost of a job that was already
+  emailed (Workday ``R-123-1``, Ashby ``.../application``) is not emailed again.
 
 Both rules are enforced by UNIQUE constraints in the schema. Databases created
 before the fingerprint existed are migrated in place on open; their existing
@@ -22,6 +25,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Iterable, Optional, Type
 
+from monitor.dedup import posting_key
 from scraper.base import Job
 
 _SCHEMA = """
@@ -35,6 +39,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     url        TEXT NOT NULL,
     first_seen TEXT NOT NULL,
     fingerprint TEXT,
+    canonical_key TEXT,
     UNIQUE (source, company, job_id)
 );
 CREATE TABLE IF NOT EXISTS seen_groups (
@@ -50,10 +55,15 @@ _FINGERPRINT_INDEX = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs (fingerprint)"
 )
 
+# Not unique: older databases already hold reposts under several keys.
+_CANONICAL_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_jobs_canonical_key ON jobs (canonical_key)"
+)
+
 _INSERT_SQL = (
     "INSERT OR IGNORE INTO jobs "
-    "(source, company, job_id, title, location, url, first_seen, fingerprint) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "(source, company, job_id, title, location, url, first_seen, fingerprint, canonical_key) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -118,13 +128,24 @@ class JobDatabase:
     def _migrate(self) -> None:
         """Bring an older database up to the current schema.
 
-        Adds the nullable ``fingerprint`` column to a ``jobs`` table created
-        before it existed, then ensures the unique fingerprint index.
+        Adds the nullable ``fingerprint`` and ``canonical_key`` columns to a
+        ``jobs`` table created before they existed, fills in missing canonical
+        keys from the stored URLs, and ensures both indexes.
         """
         columns = {row[1] for row in self._db.execute("PRAGMA table_info(jobs)")}
         if "fingerprint" not in columns:
             self._db.execute("ALTER TABLE jobs ADD COLUMN fingerprint TEXT")
+        if "canonical_key" not in columns:
+            self._db.execute("ALTER TABLE jobs ADD COLUMN canonical_key TEXT")
         self._db.execute(_FINGERPRINT_INDEX)
+        self._db.execute(_CANONICAL_INDEX)
+        missing = self._db.execute(
+            "SELECT id, url, company, title FROM jobs WHERE canonical_key IS NULL"
+        ).fetchall()
+        self._db.executemany(
+            "UPDATE jobs SET canonical_key = ? WHERE id = ?",
+            [(posting_key(url, company, title), row_id) for row_id, url, company, title in missing],
+        )
 
     @property
     def _db(self) -> sqlite3.Connection:
@@ -134,7 +155,7 @@ class JobDatabase:
         return self._conn
 
     def job_exists(self, job: Job) -> bool:
-        """Return True if a stored job has the same key or the same fingerprint.
+        """Return True if a stored job has the same key, fingerprint or canonical key.
 
         The fingerprint check matters: a job whose fingerprint is already stored
         would be ignored on insert, so it must also count as "seen" here or it
@@ -142,8 +163,9 @@ class JobDatabase:
         """
         row = self._db.execute(
             "SELECT 1 FROM jobs WHERE (source = ? AND company = ? AND job_id = ?) "
-            "OR fingerprint = ? LIMIT 1",
-            (*_dedup_key(job), make_fingerprint(job.company, job.title, job.location)),
+            "OR fingerprint = ? OR canonical_key = ? LIMIT 1",
+            (*_dedup_key(job), make_fingerprint(job.company, job.title, job.location),
+             posting_key(job.url, job.company, job.title)),
         ).fetchone()
         return row is not None
 
@@ -160,6 +182,7 @@ class JobDatabase:
                 job.url,
                 first_seen,
                 make_fingerprint(job.company, job.title, job.location),
+                posting_key(job.url, job.company, job.title),
             ),
         )
         return cur.rowcount == 1

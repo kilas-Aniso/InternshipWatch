@@ -148,6 +148,20 @@ def is_past_term(title: str, now: datetime | None = None) -> bool:
     return all((int(year), _TERM_START_MONTH[season.lower()]) <= current for season, year in terms)
 
 
+_EARLY_CAREER_RE = re.compile(r"\b(?:early[\s-]*careers?|new[\s-]*grad(?:uate)?s?)\b", re.IGNORECASE)
+_STUDENT_ROLE_RE = re.compile(r"\b(?:intern(?:ship)?s?|co-?ops?|students?)\b", re.IGNORECASE)
+
+
+def is_early_career_only(title: str | None) -> bool:
+    """True for full-time graduate roles: "Early Career" or "New Grad" with no student wording.
+
+    "[2027] Software Engineer, Rendering - Early Career" is dropped;
+    "Early Career Intern" and "New Grad Co-op" are kept.
+    """
+    title = title or ""
+    return bool(_EARLY_CAREER_RE.search(title)) and not _STUDENT_ROLE_RE.search(title)
+
+
 def matches_location(
     location: str | None,
     allow: Iterable[str] = DEFAULT_LOCATION_ALLOW,

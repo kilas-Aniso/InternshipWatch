@@ -23,14 +23,25 @@ parallel** (up to 8 at a time), then does the following for each one:
    contains one of the configured keywords as a **whole word**. Matching
    ignores case and accepts a plural "s", so `intern` matches "Software
    Intern" and "Interns" but not "Internal Audit Manager". Its location must
-   then pass the `locations:` rules: Canada or remote by default.
-3. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
+   then pass the `locations:` rules: Canada or remote by default. Full-time
+   graduate roles are dropped: a title with "Early Career" or "New Grad" is
+   skipped unless it also says intern, internship, co-op, coop or student.
+3. **Collapses reposts.** Postings that share a **canonical key** (host + job
+   id, `monitor/dedup.py`) count as one job. Workday's repost suffixes
+   (`R-0000194752`, `-1`, `-2`) and Ashby's `/application` links are ignored;
+   other URLs are compared without tracking parameters (`utm_*`, `ref`,
+   `gh_src`, `source`). The copy kept is the one with a posting date, then the
+   newest, then by source (company boards, then the Workday scraper,
+   SimplifyJobs, the community repo), with a title free of "(Summer 2027)"
+   when another copy has one. The website feed collapses the same way.
+4. **Deduplicates with SQLite.** Matching jobs are stored in a local SQLite
    database. A job is not new if either its key `(source, company, job_id)`
    or its **fingerprint** is already stored. The fingerprint is the company,
    title and location, lowercased with punctuation removed, so the same
    posting seen through two sources alerts only once, while one role posted
-   in several cities still alerts for each city.
-4. **Sends one email alert** (`notifier/render.py`), from "InternshipWatch",
+   in several cities still alerts for each city. The canonical key is stored
+   too, so a repost of a job that was already emailed isn't emailed again.
+5. **Sends one email alert** (`notifier/render.py`), from "InternshipWatch",
    with the subject `💼 N new internships: <top 3 companies> +more`. Each
    company gets a card, with the companies that have the most postings first.
    Each posting shows its title, 📍 location, tags (Co-op / Stage (FR) / Intern,

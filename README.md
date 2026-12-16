@@ -15,7 +15,8 @@ internship from the last 3 weeks, and you can sign up there for email alerts.
 2. **Filter.** It keeps jobs whose title matches your keywords (`intern`,
    `co-op`, ...) and whose location is in Canada or remote.
 3. **Deduplicate.** It stores every posting in SQLite, so the same job is
-   never sent twice, even when two sources list it.
+   never sent twice, even when two sources list it or a company reposts it
+   under a new requisition id (RBC's `R-123`, `R-123-1`, `R-123-2`).
 4. **Alert.** It sends one email listing the new postings and updates the
    website's job feed.
 

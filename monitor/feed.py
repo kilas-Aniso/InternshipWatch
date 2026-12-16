@@ -40,6 +40,8 @@ from typing import Any, Iterable
 
 import requests
 
+from monitor.dedup import dedupe_entries, posting_key
+from monitor.filters import is_early_career_only
 from scraper.base import Job
 
 logger = logging.getLogger(__name__)
@@ -76,8 +78,13 @@ def job_to_entry(job: Job, found_at: str) -> dict[str, str]:
 
 
 def _entry_key(entry: dict[str, Any]) -> str:
-    """Identity of an entry for de-duplication (its URL, else company+title)."""
-    return str(entry.get("url") or f"{entry.get('company')}|{entry.get('title')}").strip().lower()
+    """Identity of an entry for de-duplication: its canonical key (host + job id), else company+title.
+
+    Reposts of one job (Workday ``R-123`` / ``R-123-1``, Ashby ``.../application``)
+    share a key; see ``monitor.dedup``.
+    """
+    return posting_key(str(entry.get("url") or ""), str(entry.get("company") or ""),
+                       str(entry.get("title") or ""))
 
 
 # Sources that list many companies: one fetch per check covers all of them.
@@ -181,13 +188,17 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
     Steps:
 
     1. New entries first, then existing ones, then (with ``open_postings``)
-       open postings missing from the feed; duplicates (same URL) keep the
-       first occurrence, so a re-found posting replaces its old entry.
+       open postings missing from the feed. Duplicates share a canonical key
+       (host + job id, see ``monitor.dedup``): copies already in the feed are
+       first collapsed to the best one (posting date, then source), then the
+       first occurrence wins, so a re-found posting replaces its old entry.
+       Early-career/new-grad roles without intern wording are dropped.
     2. Entries without a ``posted_at`` get one from ``posted_lookup``
        (URL -> posted_at) when available; this backfills older entries.
     3. With ``open_postings``: drop entries that closed (their source answered
        this check and no longer lists them). Open ones are kept, with title,
-       company and location refreshed from the source (``found_at`` stays).
+       company, location, URL and source refreshed from the copy the check
+       kept (``found_at`` stays).
     4. If ``max_age_days`` is set, drop the remaining entries *found* longer
        ago than that (or with an unreadable ``found_at``). With
        ``open_postings`` this only affects entries whose source didn't answer,
@@ -210,6 +221,7 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
     missing_open = list(open_postings.entries.values()) if open_postings else []
+    existing, _merged = dedupe_entries(existing)
     for entry in [*new_entries, *existing, *missing_open]:
         if not isinstance(entry, dict):
             continue
@@ -217,6 +229,8 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
         if key in seen:
             continue
         seen.add(key)
+        if is_early_career_only(entry.get("title")):
+            continue
         clean = {field: entry.get(field) or "" for field in FIELDS}
         if not clean["posted_at"] and clean["url"] in lookup:
             clean["posted_at"] = lookup[clean["url"]]
@@ -231,7 +245,7 @@ def merge_feed(existing: Iterable[dict[str, Any]], new_entries: Iterable[dict[st
                 # Refresh the text from the source (e.g. a cleaned-up title),
                 # keeping when we first found it.
                 current = open_postings.entries[key]
-                for field in ("title", "company", "location"):
+                for field in ("title", "company", "location", "url", "source"):
                     clean[field] = current.get(field) or clean[field]
                 clean["posted_at"] = clean["posted_at"] or current.get("posted_at") or ""
                 merged.append(clean)

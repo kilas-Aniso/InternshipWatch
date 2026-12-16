@@ -19,10 +19,10 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Iterable
-from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
+from monitor.dedup import canonical_key, dedupe_jobs
 from monitor.detector import detect_platform, get_scraper
 from monitor.feed import group_key, posted_before_window, update_feed
 from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
@@ -34,6 +34,7 @@ from monitor.filters import (  # noqa: F401  (re-exported for callers and tests)
     LOCATION_SKIP_BLOCKED,
     LOCATION_SKIP_UNMATCHED,
     check_location,
+    is_early_career_only,
     is_past_term,
     matches_keywords,
     matches_location,
@@ -276,20 +277,6 @@ def fetch_community(
     return _drop_watched(jobs, watched, "Community repo")
 
 
-def _url_key(url: str) -> str:
-    """Normalise an apply URL for cross-source comparison.
-
-    Ignores scheme, "www.", case, a trailing slash, the fragment, and tracking
-    parameters (utm_*, ref, source) that feeds append. Other query parameters
-    are kept, since some boards put the job id there (``?gh_jid=123``).
-    """
-    parts = urlsplit(url.strip())
-    host = parts.netloc.lower().removeprefix("www.")
-    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
-             if not (k.lower().startswith("utm_") or k.lower() in ("ref", "source", "src"))]
-    return f"{host}{parts.path.rstrip('/').lower()}?{urlencode(sorted(query))}"
-
-
 def check_timeout_seconds(config: dict[str, Any]) -> float:
     """The time limit for one check, from ``schedule.check_timeout_minutes`` (default 10)."""
     schedule = config.get("schedule") or {}
@@ -395,14 +382,9 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
     if simplify_jobs:
         results.append(("SimplifyJobs", simplify_jobs))
     if community_jobs:
-        # The same posting often appears in SimplifyJobs or on a watched board
-        # under a different title; the apply URL is the reliable match.
-        seen_urls = {_url_key(j.url) for _name, jobs in results for j in jobs}
-        fresh = [j for j in community_jobs if _url_key(j.url) not in seen_urls]
-        if len(fresh) != len(community_jobs):
-            logger.info("Community repo: %d posting(s) already listed by another source",
-                        len(community_jobs) - len(fresh))
-        results.append(("Community repo", fresh))
+        # Postings also listed by SimplifyJobs or a watched board (often under
+        # another title) are collapsed below by their canonical key.
+        results.append(("Community repo", community_jobs))
 
     # Keyword matching and all database work happen here, after every
     # worker has finished: worker threads only do HTTP and never touch SQLite.
@@ -420,9 +402,23 @@ def collect_matching_jobs(config: dict[str, Any], status: CheckStatus | None = N
         logger.info("Skipped %d posting(s) for terms that have already started",
                     len(keyword_matches) - len(current))
     keyword_matches = current
+    # Full-time graduate roles ("Early Career", "New Grad") without intern/co-op wording.
+    students = [j for j in keyword_matches if not is_early_career_only(j.title)]
+    if len(students) != len(keyword_matches):
+        logger.info("Skipped %d early-career/new-grad posting(s) that aren't internships",
+                    len(keyword_matches) - len(students))
+    keyword_matches = students
 
     # Location filter, applied after keyword matching.
     matching = apply_location_filter(keyword_matches, config.get("locations"))
+
+    # One posting per canonical key (host + job id): Workday reposts
+    # (R-123, R-123-1, R-123-2), Ashby .../application links, and the same
+    # job in several sources. See monitor.dedup for which copy is kept.
+    matching, merged = dedupe_jobs(matching)
+    for group in merged:
+        logger.info("Merged %d copies of %s | %s (%s): kept %s", len(group), group[0].company,
+                    group[0].title, canonical_key(group[0].url), group[0].url)
 
     # Drop duplicates within this batch using the same two rules as the
     # database: the (source, company, job_id) key and the fingerprint.

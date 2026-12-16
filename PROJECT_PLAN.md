@@ -108,11 +108,13 @@ monitor/scheduler.py  (APScheduler, boards every 15 min, feeds every 60 min (eve
    ▼
 collect_matching_jobs():
    keyword filter (intern | internship | co-op | coop | 2027, whole words)
+   early-career filter ("Early Career" / "New Grad" without intern/co-op/student out)
    location filter (Canadian place / province code / remote; US in-person out)
+   collapse reposts by canonical key (monitor/dedup.py: host + job id)
    de-dupe within the batch ((source, company, job_id) key and fingerprint)
    ▼
 run_check():
-   storage/db.py  → which jobs are new (key OR fingerprint not stored yet)
+   storage/db.py  → which jobs are new (key, fingerprint OR canonical key not stored yet)
    quiet start    → a source type with no jobs yet, or a board/feed that has never
                     answered (seen_groups table), in a non-empty DB: its backlog is
                     recorded and published, not emailed (no 100+ job alert when a
@@ -296,9 +298,17 @@ render_subject, render_html, render_text, build_email, tags_for, preview_text
 `simplify:<company>:<title>`, `community:<company>:<role>`; Greenhouse and
 Lever use their API ids.
 
-**Duplicates:** a job counts as already seen if its `(source, company, job_id)` key
-**or** its fingerprint (company + title + location, lowercase alphanumerics)
-is stored.
+**Duplicates:** a job counts as already seen if its `(source, company, job_id)` key,
+its fingerprint (company + title + location, lowercase alphanumerics) **or**
+its canonical key is stored. The canonical key (`monitor/dedup.py`) is the
+host plus the job id from the URL: the Workday requisition id without a
+`-1`/`-2` repost suffix, the Ashby/Lever UUID (ignoring `/application`), the
+Greenhouse id (`gh_jid` or `/jobs/<id>`), otherwise the URL minus tracking
+parameters (other query parameters such as UltiPro's `opportunityId` are kept).
+Within one check, and in `jobs.json`, copies with the same key collapse to
+one: a posting date beats none, then the newest date, then source
+(greenhouse/ashby/lever > workday > simplify > community); a title without a
+"(Summer 2027)" suffix is preferred when one copy has it.
 
 **Location rule:** a location is kept if it contains a Canadian `allow` term
 or a Canadian province code after a place (`, ON`, `, QC`, …; matched
