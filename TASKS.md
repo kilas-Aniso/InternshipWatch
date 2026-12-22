@@ -213,5 +213,6 @@
 [x] Deploy the repost dedup to the Fly worker (feed went from 135 to 118 on the first check, 2026-12-16) — DevOps Engineer — Done
 [ ] Decide policy for yearly reposts (same company/title/location is suppressed forever) — Product Manager — Open
 [ ] Quieten urllib3 DEBUG noise in --log-level DEBUG output — Backend Engineer — Open
-[ ] Bump GitHub Actions to Node 24 versions (checkout, setup-python, upload-artifact) — DevOps Engineer — Open
+[x] Bump GitHub Actions to Node 24 versions (checkout v7, setup-python v7, upload-artifact v7, upload-pages-artifact v5, deploy-pages v5) — DevOps Engineer — Done
+[x] Website deploy retries deploy-pages up to 3 times (30s/60s apart): ~15% of runs failed with GitHub-side "No artifacts named github-pages" / "Deployment failed, try again later" — DevOps Engineer — Done
 [ ] Phase 3: Supabase, users/user_companies tables, worker reads Supabase, Next.js dashboard + auth, internshipwatch.io — see "Phase 3" above — Open
