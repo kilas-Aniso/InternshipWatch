@@ -387,24 +387,6 @@
     "found_at": "2026-12-26T00:57:36Z"
   },
   {
-    "title": "Product Management Intern, Manufacturing (Winter 2027)",
-    "company": "Autodesk",
-    "location": "Toronto, ON",
-    "url": "https://autodesk.eightfold.ai/careers/job/1443154162149",
-    "source": "community",
-    "posted_at": "2026-12-25T12:00:00Z",
-    "found_at": "2026-12-28T21:57:36Z"
-  },
-  {
-    "title": "Applied AI Specialist Intern, Front-End Development (Winter 2027)",
-    "company": "IBM",
-    "location": "Bedford, NS",
-    "url": "https://careers.ibm.com/en_US/careers/JobDetail?jobId=148056",
-    "source": "community",
-    "posted_at": "2026-12-25T12:00:00Z",
-    "found_at": "2026-12-28T21:57:36Z"
-  },
-  {
     "title": "Data Services Developer Intern",
     "company": "IBM",
     "location": "Toronto, ON",
@@ -639,15 +621,6 @@
     "found_at": "2026-12-23T18:42:35Z"
   },
   {
-    "title": "Agricultural Data Solutions Intern (Winter 2027)",
-    "company": "Government of Nova Scotia",
-    "location": "Bible Hill, NS",
-    "url": "https://jobs.novascotia.ca/job/BIBLE-HILL-Agricultural-Data-Solutions-Internship-NS-B2N2P3/608986417/?ats=successfactors",
-    "source": "community",
-    "posted_at": "2026-12-23T12:00:00Z",
-    "found_at": "2026-12-28T21:57:36Z"
-  },
-  {
     "title": "Full-Stack Developer Co-op",
     "company": "Co-operators",
     "location": "Kitchener, ON",
@@ -675,15 +648,6 @@
     "found_at": "2026-12-23T19:57:36Z"
   },
   {
-    "title": "Data Engineering Intern (Winter 2027)",
-    "company": "Techo-Bloc",
-    "location": "Saint-Hubert, QC",
-    "url": "https://jobs.smartrecruiters.com/techo-bloc/744000168741929",
-    "source": "community",
-    "posted_at": "2026-12-23T12:00:00Z",
-    "found_at": "2026-12-28T21:57:36Z"
-  },
-  {
     "title": "Summer Intern - Analytics",
     "company": "Chubb",
     "location": "Markham, ON, Canada",
@@ -700,15 +664,6 @@
     "source": "greenhouse",
     "posted_at": "2026-12-22T21:33:46Z",
     "found_at": "2026-12-22T21:42:35Z"
-  },
-  {
-    "title": "Software Developer Co-op (Winter 2027)",
-    "company": "Encepta",
-    "location": "Burnaby, BC",
-    "url": "https://encepta.bamboohr.com/careers/189/",
-    "source": "community",
-    "posted_at": "2026-12-22T12:00:00Z",
-    "found_at": "2026-12-28T20:57:36Z"
   },
   {
     "title": "Junior AgInt Specialist Intern",
@@ -790,15 +745,6 @@
     "source": "simplify",
     "posted_at": "2026-12-22T12:00:00Z",
     "found_at": "2026-12-22T19:57:36Z"
-  },
-  {
-    "title": "AI Software Engineer Intern (Winter 2027)",
-    "company": "Jonas Software",
-    "location": "Markham, ON",
-    "url": "https://talentmanagementsolution.wd3.myworkdayjobs.com/JonasSoftwareCanada/job/Canada---Markham---Ontario/AI-Software-Engineering-Intern_R55999-1",
-    "source": "community",
-    "posted_at": "2026-12-21T12:00:00Z",
-    "found_at": "2026-12-28T20:57:36Z"
   },
   {
     "title": "GenAI Engineer Co-op",
@@ -961,15 +907,6 @@
     "source": "simplify",
     "posted_at": "2026-12-18T12:00:00Z",
     "found_at": "2026-12-18T20:57:36Z"
-  },
-  {
-    "title": "Junior Data Analyst Co-op (Winter 2027)",
-    "company": "TechInsights",
-    "location": "Ottawa, ON",
-    "url": "https://techinsights.applytojob.com/apply/bhcd7JN3Lw/Junior-Data-Analyst-Coop-Winter-2027",
-    "source": "community",
-    "posted_at": "2026-12-17T12:00:00Z",
-    "found_at": "2026-12-18T23:57:36Z"
   },
   {
     "title": "Software Development Co-op",
@@ -1546,5 +1483,23 @@
     "source": "simplify",
     "posted_at": "2026-12-11T12:00:00Z",
     "found_at": "2026-12-11T16:16:19Z"
+  },
+  {
+    "title": "Business Administration Co-op - Maintenance Excellence",
+    "company": "Elk Valley Resources",
+    "location": "Sparwood, BC, Canada",
+    "url": "https://jobs.lever.co/evr/8abe681c-83b1-4652-a2fe-b2a7c0c9d0b6/apply?utm_source=Simplify&ref=Simplify",
+    "source": "simplify",
+    "posted_at": "2026-12-11T12:00:00Z",
+    "found_at": "2027-01-01T00:57:35Z"
+  },
+  {
+    "title": "Data Analyst Intern",
+    "company": "Standard Aero",
+    "location": "Winnipeg, MB, Canada",
+    "url": "https://cva.fa.us1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3/job/10361?utm_source=Simplify&ref=Simplify",
+    "source": "simplify",
+    "posted_at": "2026-12-11T12:00:00Z",
+    "found_at": "2027-01-01T00:57:35Z"
   }
 ]
